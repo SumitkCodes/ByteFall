@@ -42,7 +42,8 @@ class HostArena:
             "Return to Menu": {"rect": pygame.Rect(540, 330, 200, 50)},
         }
         self.game_over_buttons = {
-            "Return to Menu": {"rect": pygame.Rect(540, 490, 200, 50)},
+            "REMATCH": {"rect": pygame.Rect(540, 430, 200, 50)},
+            "Return to Menu": {"rect": pygame.Rect(540, 500, 200, 50)},
         }
 
     # ------------------------------------------------------------------
@@ -201,6 +202,22 @@ class HostArena:
     # ------------------------------------------------------------------
     # Pause menu
     # ------------------------------------------------------------------
+    def _rematch(self):
+        """Reset match state without disconnecting anyone."""
+        self.mode = get_mode("deathmatch")
+        self.mode.setup(self)
+        self.game_over_data = None
+        self.paused = False
+        self.bullets = []
+        for pid, p in self.players.items():
+            p.alive = True
+            p.hp = p.max_hp
+            p.score = 0
+            p.kills = 0
+            p.deaths = 0
+            p.cooldown = 0.0
+            p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
+
     def _handle_pause_click(self):
         mx, my = pygame.mouse.get_pos()
         buttons = self.game_over_buttons if self.game_over_data else self.pause_buttons
@@ -208,6 +225,8 @@ class HostArena:
             if data["rect"].collidepoint(mx, my):
                 if label == "Resume":
                     self.paused = False
+                elif label == "REMATCH":
+                    self._rematch()
                 elif label == "Return to Menu":
                     self.running = False
                     from scenes.menu import MenuScene

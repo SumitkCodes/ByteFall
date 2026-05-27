@@ -322,10 +322,15 @@ def draw_win_screen(screen, game_over: dict, buttons: dict, mouse_pos: tuple):
     for label, data in buttons.items():
         rect = data["rect"]
         hover = rect.collidepoint(mouse_pos)
-        bg = (80, 100, 200) if hover else (60, 60, 100)
+        if label == "REMATCH":
+            bg = (80, 180, 80) if hover else (60, 120, 60)
+            border = (150, 255, 150) if hover else None
+        else:
+            bg = (80, 100, 200) if hover else (60, 60, 100)
+            border = (180, 180, 255) if hover else None
         pygame.draw.rect(screen, bg, rect, border_radius=6)
-        if hover:
-            pygame.draw.rect(screen, (180, 180, 255), rect, 2, border_radius=6)
+        if border:
+            pygame.draw.rect(screen, border, rect, 2, border_radius=6)
         txt = medium.render(label, True, (255, 255, 255))
         screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
 
