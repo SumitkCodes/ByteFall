@@ -1,0 +1,234 @@
+import math
+import pygame
+from config import FPS, PLAYER_SIZE, PLAYER_SPEED, RESPAWN_TIME, PORT
+from core.entities import Player, Bullet
+from core.physics import resolve_walls
+from core.utils import keys_to_str, get_ip
+from core.weapon import WEAPONS
+from core.maps import get_map
+from net.host import HostNet
+from net.protocol import decode, build_state
+from render import draw_arena, draw_pause_menu
+
+
+class HostArena:
+    def __init__(self, screen, clock, map_id: str = "warehouse", char_id: str = "sonny"):
+        self.screen = screen
+        self.clock = clock
+        self.running = True
+        self.map_id = map_id
+        self.map = get_map(map_id)
+        self.walls = [pygame.Rect(*r) for r in self.map.walls]
+
+        from core.characters import get_character
+        char = get_character(char_id)
+
+        self.net = HostNet()
+        self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id)}
+        self.bullets = []
+        self.next_bid = 1
+
+        self.local_input = {"k": "", "m": [0, 0], "f": False}
+
+        # Pause menu
+        self.paused = False
+        self.pause_buttons = {
+            "Resume": {"rect": pygame.Rect(540, 260, 200, 50)},
+            "Return to Menu": {"rect": pygame.Rect(540, 330, 200, 50)},
+        }
+
+    # ------------------------------------------------------------------
+    # Network
+    # ------------------------------------------------------------------
+    def handle_packets(self):
+        for data, addr in self.net.pump():
+            try:
+                msg = decode(data)
+            except Exception:
+                continue
+            t = msg.get("t")
+            if t == "join":
+                pid = self.net.add_client(addr)
+                char_id = msg.get("ch", "mate" + str(pid))
+                from core.characters import get_character
+                char = get_character(char_id)
+                sx, sy = self.map.spawns[pid % len(self.map.spawns)]
+                self.players[pid] = Player(pid, sx, sy, char.color, char_id)
+                self.net.send(addr, {"t": "assign", "id": pid})
+            elif t == "input":
+                pid = msg.get("i")
+                if pid in self.net.inputs:
+                    self.net.inputs[pid] = msg
+
+    # ------------------------------------------------------------------
+    # Simulation
+    # ------------------------------------------------------------------
+    def _spawn_bullet(self, owner_pid: int, angle: float, weapon):
+        p = self.players[owner_pid]
+        bx = p.x + math.cos(angle) * 22
+        by = p.y + math.sin(angle) * 22
+        bid = self.next_bid
+        self.next_bid += 1
+        self.bullets.append(Bullet(bid, bx, by, angle, owner_pid, weapon))
+
+    def _fire_weapon(self, pid: int, angle: float):
+        p = self.players[pid]
+        weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
+
+        if weapon.pellets == 1:
+            self._spawn_bullet(pid, angle, weapon)
+        else:
+            base = math.degrees(angle)
+            half_spread = weapon.spread * (weapon.pellets - 1) / 2
+            for i in range(weapon.pellets):
+                off = math.radians(base - half_spread + i * weapon.spread)
+                self._spawn_bullet(pid, off, weapon)
+
+    def update(self, dt: float):
+        if self.paused:
+            return
+
+        # Gather local input
+        keys = pygame.key.get_pressed()
+        mx, my = pygame.mouse.get_pos()
+        self.local_input = {
+            "k": keys_to_str(keys),
+            "m": [mx, my],
+            "f": pygame.mouse.get_pressed()[0],
+        }
+
+        # Update players
+        for pid, p in self.players.items():
+            if not p.alive:
+                p.respawn_timer -= dt
+                if p.respawn_timer <= 0:
+                    p.alive = True
+                    p.hp = p.max_hp
+                    p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
+                continue
+
+            inp = self.local_input if pid == 0 else self.net.inputs.get(pid, {})
+            k = inp.get("k", "")
+            m = inp.get("m", [p.x, p.y])
+
+            vx, vy = 0, 0
+            if "w" in k:
+                vy -= 1
+            if "s" in k:
+                vy += 1
+            if "a" in k:
+                vx -= 1
+            if "d" in k:
+                vx += 1
+            if vx and vy:
+                f = 0.70710678
+                vx *= f
+                vy *= f
+
+            p.x += vx * PLAYER_SPEED * dt
+            p.y += vy * PLAYER_SPEED * dt
+            p.x, p.y = resolve_walls(p.x, p.y, PLAYER_SIZE, self.walls)
+            p.angle = math.atan2(m[1] - p.y, m[0] - p.x)
+
+            if p.cooldown > 0:
+                p.cooldown -= dt
+            if inp.get("f") and p.cooldown <= 0:
+                self._fire_weapon(pid, p.angle)
+                weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
+                p.cooldown = weapon.cooldown
+
+        # Update bullets
+        new_bullets = []
+        for b in self.bullets:
+            b.update(dt)
+            if b.life <= 0:
+                continue
+
+            br = pygame.Rect(b.x - 3, b.y - 3, 6, 6)
+            if any(br.colliderect(w) for w in self.walls):
+                continue
+
+            hit = False
+            for pid, p in self.players.items():
+                if p.pid == b.owner or not p.alive:
+                    continue
+                if p.rect().collidepoint(b.x, b.y):
+                    p.hp -= b.damage
+                    hit = True
+                    if p.hp <= 0:
+                        p.alive = False
+                        p.respawn_timer = RESPAWN_TIME
+                        p.deaths += 1
+                        killer = self.players.get(b.owner)
+                        if killer:
+                            killer.kills += 1
+                            killer.score += 100
+                    break
+            if hit and not b.pierce:
+                continue
+            new_bullets.append(b)
+        self.bullets = new_bullets
+
+    def _get_map_state(self):
+        return {
+            "id": self.map_id,
+            "name": self.map.name,
+            "walls": self.map.walls,
+        }
+
+    def _build_state(self):
+        return build_state(self.players, self.bullets, self._get_map_state())
+
+    # ------------------------------------------------------------------
+    # Pause menu
+    # ------------------------------------------------------------------
+    def _handle_pause_click(self):
+        mx, my = pygame.mouse.get_pos()
+        for label, data in self.pause_buttons.items():
+            if data["rect"].collidepoint(mx, my):
+                if label == "Resume":
+                    self.paused = False
+                elif label == "Return to Menu":
+                    self.running = False
+                    from scenes.menu import MenuScene
+                    self.next_scene = MenuScene(self.screen, self.clock)
+
+    # ------------------------------------------------------------------
+    # Frame
+    # ------------------------------------------------------------------
+    def draw(self):
+        state = self._build_state()
+        draw_arena(self.screen, state, local_pid=0, show_scores=True)
+
+        tip_font = pygame.font.Font(None, 26)
+        ip = get_ip()
+        tip = tip_font.render(
+            f"HOSTING on {ip}:{PORT}  —  tell friends this IP",
+            True, (255, 255, 255)
+        )
+        self.screen.blit(tip, (12, 720 - 28))
+
+        if self.paused:
+            mx, my = pygame.mouse.get_pos()
+            draw_pause_menu(self.screen, self.pause_buttons, (mx, my))
+
+    def run(self):
+        self.next_scene = None
+        while self.running:
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.running = False
+                    return None
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        self.paused = not self.paused
+                if event.type == pygame.MOUSEBUTTONDOWN and self.paused:
+                    self._handle_pause_click()
+
+            self.handle_packets()
+            self.update(dt)
+            self.draw()
+            self.net.broadcast(self._build_state())
+            pygame.display.flip()
+        return self.next_scene

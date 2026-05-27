@@ -1,0 +1,97 @@
+import pygame
+from config import SCREEN_W, SCREEN_H, FPS
+from net.client import ClientNet
+from net.protocol import decode
+from render import draw_arena, draw_pause_menu
+
+
+class ClientArena:
+    def __init__(self, screen, clock, host_ip: str, char_id: str = "sonny"):
+        self.screen = screen
+        self.clock = clock
+        self.running = True
+        self.char_id = char_id
+
+        self.net = ClientNet(host_ip)
+        self.net.join(char_id)
+        self.state = None
+        self.my_pid = None
+        self.connected = False
+
+        # Pause menu
+        self.paused = False
+        self.pause_buttons = {
+            "Resume": {"rect": pygame.Rect(540, 260, 200, 50)},
+            "Return to Menu": {"rect": pygame.Rect(540, 330, 200, 50)},
+        }
+
+    def handle_packets(self):
+        for data in self.net.pump():
+            try:
+                msg = decode(data)
+            except Exception:
+                continue
+            t = msg.get("t")
+            if t == "assign":
+                self.my_pid = msg.get("id")
+                self.connected = True
+            elif t == "state":
+                self.state = msg
+
+    def update(self, dt: float):
+        if self.paused:
+            return
+        if self.my_pid is not None:
+            keys = pygame.key.get_pressed()
+            mx, my = pygame.mouse.get_pos()
+            fire = pygame.mouse.get_pressed()[0]
+            from core.utils import keys_to_str
+            self.net.send({
+                "t": "input",
+                "i": self.my_pid,
+                "k": keys_to_str(keys),
+                "m": [mx, my],
+                "f": fire,
+            })
+
+    def _handle_pause_click(self):
+        mx, my = pygame.mouse.get_pos()
+        for label, data in self.pause_buttons.items():
+            if data["rect"].collidepoint(mx, my):
+                if label == "Resume":
+                    self.paused = False
+                elif label == "Return to Menu":
+                    self.running = False
+                    from scenes.menu import MenuScene
+                    self.next_scene = MenuScene(self.screen, self.clock)
+
+    def draw(self):
+        draw_arena(self.screen, self.state, local_pid=self.my_pid, show_scores=True)
+        if not self.connected:
+            font = pygame.font.Font(None, 44)
+            t = font.render("Connecting...", True, (255, 255, 255))
+            self.screen.blit(t, (SCREEN_W // 2 - t.get_width() // 2, SCREEN_H // 2 + 50))
+
+        if self.paused:
+            mx, my = pygame.mouse.get_pos()
+            draw_pause_menu(self.screen, self.pause_buttons, (mx, my))
+
+    def run(self):
+        self.next_scene = None
+        while self.running:
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.running = False
+                    return None
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        self.paused = not self.paused
+                if event.type == pygame.MOUSEBUTTONDOWN and self.paused:
+                    self._handle_pause_click()
+
+            self.handle_packets()
+            self.update(dt)
+            self.draw()
+            pygame.display.flip()
+        return self.next_scene
