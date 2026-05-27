@@ -170,7 +170,7 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name=""):
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 720 - 28))
 
 
-def draw_scoreboard(screen, players_state: dict):
+def draw_scoreboard(screen, players_state: dict, y_start: int = 42):
     _, _, small_font = _fonts()
     items = []
     for pid_str, p in players_state.items():
@@ -182,12 +182,11 @@ def draw_scoreboard(screen, players_state: dict):
     items.sort(key=lambda x: x[1], reverse=True)
 
     x_base = SCREEN_W - 140
-    y_base = 12
     title = small_font.render("SCORES", True, (255, 255, 255))
-    screen.blit(title, (x_base, y_base))
+    screen.blit(title, (x_base, y_start))
     for i, (name, score, k, d, color) in enumerate(items):
         txt = small_font.render(f"{name}: {score}  ({k}/{d})", True, color)
-        screen.blit(txt, (x_base, y_base + 22 + i * 20))
+        screen.blit(txt, (x_base, y_start + 22 + i * 20))
 
 
 def draw_arena(screen, state: dict, local_pid=None, show_scores=True):
