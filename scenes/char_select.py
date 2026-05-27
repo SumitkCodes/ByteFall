@@ -1,10 +1,50 @@
 import pygame
-from config import SCREEN_W, SCREEN_H, FPS
+import math
+from config import FPS
 from core.characters import character_list
 from core.display import handle_display_event
-from render import draw_char_card
+from render import _get_head
 
 
+# ---------------------------------------------------------------------------
+# UI helpers
+# ---------------------------------------------------------------------------
+def _draw_bg_grid(screen, offset):
+    w, h = screen.get_size()
+    spacing = 60
+    ox = int(offset) % spacing
+    oy = int(offset * 0.7) % spacing
+    col = (32, 32, 48)
+    x = -spacing + ox
+    while x < w + spacing:
+        pygame.draw.line(screen, col, (x, 0), (x, h))
+        x += spacing
+    y = -spacing + oy
+    while y < h + spacing:
+        pygame.draw.line(screen, col, (0, y), (w, y))
+        y += spacing
+
+
+def _draw_glow_button(screen, rect, text, font, base_color, glow_color, hover=False):
+    if hover:
+        for i in range(3, 0, -1):
+            glow_r = rect.inflate(i * 6, i * 6)
+            alpha = max(8, int(45 - i * 10))
+            gs = pygame.Surface((glow_r.w, glow_r.h), pygame.SRCALPHA)
+            pygame.draw.rect(gs, (*glow_color[:3], alpha), (0, 0, glow_r.w, glow_r.h), border_radius=12)
+            screen.blit(gs, glow_r.topleft)
+
+    pygame.draw.rect(screen, base_color, rect, border_radius=10)
+    border = tuple(min(255, c + 50) for c in base_color[:3])
+    pygame.draw.rect(screen, border, rect, 2, border_radius=10)
+
+    txt = font.render(text, True, (255, 255, 255))
+    screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
+
+
+# ---------------------------------------------------------------------------
+# Character Select Scene
+# ---------------------------------------------------------------------------
 class CharSelectScene:
     def __init__(self, screen, clock, is_host: bool, host_ip: str = None):
         self.screen = screen
@@ -13,26 +53,95 @@ class CharSelectScene:
         self.is_host = is_host
         self.host_ip = host_ip
 
-        self.font = pygame.font.Font(None, 44)
-        self.medium = pygame.font.Font(None, 32)
-        self.small = pygame.font.Font(None, 26)
+        self.font_large = pygame.font.Font(None, 72)
+        self.font_medium = pygame.font.Font(None, 34)
+        self.font_small = pygame.font.Font(None, 24)
 
         chars = character_list()
-        card_w = 160
-        card_h = 160
-        gap = 30
-        total_w = len(chars) * card_w + (len(chars) - 1) * gap
-        start_x = SCREEN_W // 2 - total_w // 2
-        y = 200
-
-        self.cards = []
-        for i, ch in enumerate(chars):
-            rect = pygame.Rect(start_x + i * (card_w + gap), y, card_w, card_h)
-            self.cards.append({"char": ch, "rect": rect})
-
+        self.cards = [{"char": ch, "rect": pygame.Rect(0, 0, 0, 0)} for ch in chars]
         self.selected_idx = 0
-        self.confirm_btn = pygame.Rect(SCREEN_W // 2 - 100, 420, 200, 50)
-        self.back_btn = pygame.Rect(SCREEN_W // 2 - 100, 490, 200, 50)
+
+        self.confirm_btn = pygame.Rect(0, 0, 220, 56)
+        self.back_btn = pygame.Rect(0, 0, 200, 48)
+        self.grid_offset = 0.0
+        self._pulse = 0.0
+
+    def _layout(self, w, h):
+        """Center the whole UI block vertically."""
+        card_w = 140
+        card_h = 170
+        card_gap = 22
+        total_cards_w = len(self.cards) * card_w + (len(self.cards) - 1) * card_gap
+
+        title_h = 55
+        title_gap = 35
+        cards_h = card_h
+        cards_to_buttons = 45
+        confirm_h = 56
+        btn_gap = 14
+        back_h = 48
+        block_h = title_h + title_gap + cards_h + cards_to_buttons + confirm_h + btn_gap + back_h
+
+        block_top = max(40, h // 2 - block_h // 2)
+
+        title_y = block_top
+        cards_y = title_y + title_h + title_gap
+        confirm_y = cards_y + cards_h + cards_to_buttons
+        back_y = confirm_y + confirm_h + btn_gap
+
+        start_x = w // 2 - total_cards_w // 2
+        for i, card in enumerate(self.cards):
+            card["rect"] = pygame.Rect(start_x + i * (card_w + card_gap), cards_y, card_w, card_h)
+
+        self.confirm_btn.center = (w // 2, confirm_y + confirm_h // 2)
+        self.back_btn.center = (w // 2, back_y + back_h // 2)
+
+    def _draw_card(self, card, selected, hover, pulse):
+        rect = card["rect"]
+        ch = card["char"]
+        screen = self.screen
+
+        if selected:
+            glow_alpha = int(25 + math.sin(pulse) * 12)
+            for r in range(14, 0, -4):
+                gs = pygame.Surface((rect.w + r * 2, rect.h + r * 2), pygame.SRCALPHA)
+                pygame.draw.rect(gs, (*ch.color[:3], glow_alpha),
+                                 (0, 0, rect.w + r * 2, rect.h + r * 2), border_radius=14)
+                screen.blit(gs, (rect.x - r, rect.y - r))
+        elif hover:
+            for r in range(8, 0, -4):
+                gs = pygame.Surface((rect.w + r * 2, rect.h + r * 2), pygame.SRCALPHA)
+                pygame.draw.rect(gs, (*ch.color[:3], 12),
+                                 (0, 0, rect.w + r * 2, rect.h + r * 2), border_radius=14)
+                screen.blit(gs, (rect.x - r, rect.y - r))
+
+        bg = (28, 28, 40) if selected else (22, 22, 32)
+        pygame.draw.rect(screen, bg, rect, border_radius=12)
+
+        border_col = ch.color if selected else ((55, 55, 70) if hover else (40, 40, 55))
+        pygame.draw.rect(screen, border_col, rect, 3, border_radius=12)
+
+        # Head sprite
+        head_size = 72
+        head = _get_head(ch.id, head_size)
+        head_y = rect.y + 14
+        if head:
+            hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
+            screen.blit(head, hr)
+        else:
+            r = head_size // 2
+            pygame.draw.ellipse(screen, ch.color,
+                                (rect.centerx - r, head_y, head_size, head_size))
+            pygame.draw.ellipse(screen, (255, 255, 255),
+                                (rect.centerx - r, head_y, head_size, head_size), width=2)
+
+        # Name
+        name = self.font_medium.render(ch.name, True, (255, 255, 255))
+        screen.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 96))
+
+        if selected:
+            ready = self.font_small.render("SELECTED", True, (100, 255, 100))
+            screen.blit(ready, (rect.centerx - ready.get_width() // 2, rect.bottom - 24))
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -58,33 +167,46 @@ class CharSelectScene:
             self.next_scene = ClientLobby(self.screen, self.clock, self.host_ip, char_id)
 
     def draw(self):
-        self.screen.fill((20, 20, 30))
-
-        title = self.font.render("SELECT YOUR CHARACTER", True, (255, 255, 255))
-        self.screen.blit(title, (SCREEN_W // 2 - title.get_width() // 2, 100))
-
+        w, h = self.screen.get_size()
         mx, my = pygame.mouse.get_pos()
+        self._layout(w, h)
+
+        self.screen.fill((12, 12, 18))
+        _draw_bg_grid(self.screen, self.grid_offset)
+
+        # Title
+        title_text = "SELECT YOUR CHARACTER"
+        title_surf = self.font_large.render(title_text, True, (255, 255, 255))
+        tx = w // 2 - title_surf.get_width() // 2
+        ty = max(20, h // 2 - 220)
+        for r in range(6, 0, -2):
+            alpha = max(10, int(60 - r * 8))
+            shadow = self.font_large.render(title_text, True, (0, 200, 230))
+            shadow.set_alpha(alpha)
+            self.screen.blit(shadow, (tx + r, ty + r))
+        self.screen.blit(title_surf, (tx, ty))
+
+        # Cards
         for i, card in enumerate(self.cards):
             hover = card["rect"].collidepoint(mx, my)
             selected = i == self.selected_idx
-            draw_char_card(self.screen, card["rect"], card["char"], selected=selected, hover=hover)
+            self._draw_card(card, selected, hover, self._pulse)
 
-        # Confirm
+        # Buttons
         c_hover = self.confirm_btn.collidepoint(mx, my)
-        pygame.draw.rect(self.screen, (80, 140, 80) if c_hover else (60, 100, 60), self.confirm_btn, border_radius=6)
-        ct = self.medium.render("CONFIRM", True, (255, 255, 255))
-        self.screen.blit(ct, (self.confirm_btn.centerx - ct.get_width() // 2, self.confirm_btn.centery - ct.get_height() // 2))
-
-        # Back
         b_hover = self.back_btn.collidepoint(mx, my)
-        pygame.draw.rect(self.screen, (140, 60, 60) if b_hover else (100, 60, 60), self.back_btn, border_radius=6)
-        bt = self.medium.render("BACK", True, (255, 255, 255))
-        self.screen.blit(bt, (self.back_btn.centerx - bt.get_width() // 2, self.back_btn.centery - bt.get_height() // 2))
+        _draw_glow_button(self.screen, self.confirm_btn, "CONFIRM", self.font_medium,
+                         (50, 160, 60), (80, 255, 100), hover=c_hover)
+        _draw_glow_button(self.screen, self.back_btn, "BACK", self.font_medium,
+                         (120, 50, 50), (255, 80, 80), hover=b_hover)
 
     def run(self):
         self.next_scene = None
         while self.running:
-            self.clock.tick(FPS)
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            self.grid_offset += 6 * dt
+            self._pulse += 3 * dt
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False

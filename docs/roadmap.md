@@ -37,9 +37,21 @@ These make shooting and getting shot feel satisfying and fair.
 | **Reload** | 🔲 Planned | Glock magazine (17 rounds). Reload key (`R`) or auto-reload when empty. 1.2s lockout with reload bar under player. Can't shoot while reloading. |
 | **Dash** | 🔲 Planned | Press `Space` for a quick burst of speed in the current movement direction. 0.3s cooldown. Brief trail effect. Can't shoot during dash. |
 
-## Phase 4: Juice & Polish
+## Phase 4: UI / UX Polish
 
-Visual and audio feedback that makes the game feel tight. (Not in current roadmap — add after Phase 3.)
+Consistent visual language across all screens. Makes the game feel like a real product, not a prototype.
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| **Main Menu Redesign** | ✅ Done | Floating character heads, cyan glow title, side-by-side HOST/JOIN buttons, LAN browser, drifting grid background. |
+| **Character Select Redesign** | ✅ Done | Dark theme, centered card layout, colored borders per character, pulsing glow on selected, dynamic resizing. |
+| **Map Select Redesign** | ✅ Done | Dark theme, mini map previews with spawn dots, hover glow, centered dynamic layout. |
+| **Lobby Redesign** | ✅ Done | Dark theme, player cards with ready-state glow, "START GAME" / "READY" toggle, centered dynamic layout. |
+| **Death Screen** | 🔲 Planned | When you die, brief overlay shows your killer's face and the weapon (Glock). Fade out during respawn countdown. |
+
+## Phase 5: Juice & Polish
+
+Visual and audio feedback that makes the game feel tight. (Not in current roadmap — add after Phase 4.)
 
 | Feature | Status | Notes |
 |---------|--------|-------|
@@ -49,7 +61,7 @@ Visual and audio feedback that makes the game feel tight. (Not in current roadma
 | Bullet tracers | 🔲 Backlog | Short line from barrel instead of dots. |
 | Self-highlight ring | 🔲 Backlog | Subtle glow under your own character. |
 
-## Phase 5: Content
+## Phase 6: Content
 
 New stuff to play with. (Not in current roadmap.)
 

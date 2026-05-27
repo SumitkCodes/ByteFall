@@ -1,12 +1,54 @@
 import pygame
-from config import SCREEN_W, SCREEN_H, FPS, PORT
+import math
+from config import FPS, PORT
 from core.maps import get_map
 from core.characters import get_character
 from net.host import HostNet
 from net.client import ClientNet
 from net.protocol import decode, encode
 from core.display import handle_display_event
-from render import _get_head, _fonts
+from render import _get_head
+
+
+# ---------------------------------------------------------------------------
+# UI helpers
+# ---------------------------------------------------------------------------
+def _draw_bg_grid(screen, offset):
+    w, h = screen.get_size()
+    spacing = 60
+    ox = int(offset) % spacing
+    oy = int(offset * 0.7) % spacing
+    col = (32, 32, 48)
+    x = -spacing + ox
+    while x < w + spacing:
+        pygame.draw.line(screen, col, (x, 0), (x, h))
+        x += spacing
+    y = -spacing + oy
+    while y < h + spacing:
+        pygame.draw.line(screen, col, (0, y), (w, y))
+        y += spacing
+
+
+def _draw_glow_button(screen, rect, text, font, base_color, glow_color, hover=False, enabled=True):
+    if hover and enabled:
+        for i in range(3, 0, -1):
+            glow_r = rect.inflate(i * 6, i * 6)
+            alpha = max(8, int(45 - i * 10))
+            gs = pygame.Surface((glow_r.w, glow_r.h), pygame.SRCALPHA)
+            pygame.draw.rect(gs, (*glow_color[:3], alpha), (0, 0, glow_r.w, glow_r.h), border_radius=12)
+            screen.blit(gs, glow_r.topleft)
+
+    if enabled:
+        pygame.draw.rect(screen, base_color, rect, border_radius=10)
+        border = tuple(min(255, c + 50) for c in base_color[:3])
+    else:
+        pygame.draw.rect(screen, (40, 40, 50), rect, border_radius=10)
+        border = (55, 55, 65)
+    pygame.draw.rect(screen, border, rect, 2, border_radius=10)
+
+    txt_col = (255, 255, 255) if enabled else (120, 120, 120)
+    txt = font.render(text, True, txt_col)
+    screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
 
 
 # ---------------------------------------------------------------------------
@@ -34,12 +76,14 @@ class HostLobby:
         self.beacon = DiscoveryBeacon(port=PORT)
         self._update_beacon()
 
-        self.font = pygame.font.Font(None, 44)
-        self.medium = pygame.font.Font(None, 32)
-        self.small = pygame.font.Font(None, 26)
+        self.font_large = pygame.font.Font(None, 72)
+        self.font_medium = pygame.font.Font(None, 34)
+        self.font_small = pygame.font.Font(None, 24)
 
-        self.start_btn = pygame.Rect(SCREEN_W // 2 - 110, 520, 220, 52)
-        self.back_btn = pygame.Rect(SCREEN_W // 2 - 110, 590, 220, 44)
+        self.start_btn = pygame.Rect(0, 0, 240, 56)
+        self.back_btn = pygame.Rect(0, 0, 200, 48)
+        self.grid_offset = 0.0
+        self._pulse = 0.0
 
     def handle_packets(self):
         for data, addr in self.net.pump():
@@ -88,7 +132,6 @@ class HostLobby:
 
     def _start(self):
         from core.entities import Player
-        # Convert lobby players to game Players
         game_players = {}
         for pid, lp in self.players.items():
             ch = get_character(lp["char_id"])
@@ -112,79 +155,140 @@ class HostLobby:
             from scenes.map_select import MapSelectScene
             self.next_scene = MapSelectScene(self.screen, self.clock, self.char_id)
 
+    def _layout(self, w, h):
+        """Center the UI block vertically."""
+        card_w = 140
+        card_h = 170
+        card_gap = 22
+        total_cards_w = len(self.players) * card_w + (len(self.players) - 1) * card_gap
+
+        title_h = 55
+        title_gap = 25
+        info_h = 25
+        info_gap = 30
+        cards_h = card_h
+        cards_to_buttons = 40
+        start_h = 56
+        btn_gap = 14
+        back_h = 48
+        block_h = title_h + title_gap + info_h + info_gap + cards_h + cards_to_buttons + start_h + btn_gap + back_h
+
+        block_top = max(30, h // 2 - block_h // 2)
+
+        title_y = block_top
+        info_y = title_y + title_h + title_gap
+        cards_y = info_y + info_h + info_gap
+        start_y = cards_y + cards_h + cards_to_buttons
+        back_y = start_y + start_h + btn_gap
+
+        start_x = w // 2 - total_cards_w // 2
+        self._player_start_x = start_x
+        self._player_card_y = cards_y
+        self._player_card_w = card_w
+        self._player_card_h = card_h
+        self._player_gap = card_gap
+
+        self.start_btn.center = (w // 2, start_y + start_h // 2)
+        self.back_btn.center = (w // 2, back_y + back_h // 2)
+
+    def _draw_player_card(self, p, x, y, is_host=False, pulse=0.0):
+        rect = pygame.Rect(x, y, self._player_card_w, self._player_card_h)
+        screen = self.screen
+        is_ready = p.get("ready", False)
+
+        if is_ready:
+            glow_alpha = int(20 + math.sin(pulse) * 10)
+            for r in range(12, 0, -4):
+                gs = pygame.Surface((rect.w + r * 2, rect.h + r * 2), pygame.SRCALPHA)
+                pygame.draw.rect(gs, (100, 255, 100, glow_alpha),
+                                 (0, 0, rect.w + r * 2, rect.h + r * 2), border_radius=14)
+                screen.blit(gs, (rect.x - r, rect.y - r))
+
+        bg = (28, 28, 40) if is_ready else (22, 22, 32)
+        pygame.draw.rect(screen, bg, rect, border_radius=12)
+
+        border_col = (100, 255, 100) if is_ready else (200, 60, 60)
+        pygame.draw.rect(screen, border_col, rect, 3, border_radius=12)
+
+        # Head
+        head_size = 64
+        head = _get_head(p.get("char_id", "sonny"), head_size)
+        head_y = rect.y + 12
+        if head:
+            hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
+            screen.blit(head, hr)
+        else:
+            col = tuple(p.get("color", (255, 255, 255)))
+            r = head_size // 2
+            pygame.draw.ellipse(screen, col, (rect.centerx - r, head_y, head_size, head_size))
+            pygame.draw.ellipse(screen, (255, 255, 255), (rect.centerx - r, head_y, head_size, head_size), width=2)
+
+        # Name
+        name = self.font_small.render(p["name"], True, (255, 255, 255))
+        screen.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 84))
+
+        # Status
+        status_text = "READY" if is_ready else "NOT READY"
+        status_col = (100, 255, 100) if is_ready else (255, 80, 80)
+        status = self.font_small.render(status_text, True, status_col)
+        screen.blit(status, (rect.centerx - status.get_width() // 2, rect.y + 108))
+
+        if is_host:
+            host_label = self.font_small.render("(HOST)", True, (255, 215, 0))
+            screen.blit(host_label, (rect.centerx - host_label.get_width() // 2, rect.bottom - 22))
+
     def draw(self):
-        self.screen.fill((20, 20, 30))
+        w, h = self.screen.get_size()
+        mx, my = pygame.mouse.get_pos()
+        self._layout(w, h)
+
+        self.screen.fill((12, 12, 18))
+        _draw_bg_grid(self.screen, self.grid_offset)
 
         # Title
-        title = self.font.render("LOBBY", True, (255, 255, 255))
-        self.screen.blit(title, (SCREEN_W // 2 - title.get_width() // 2, 60))
+        title_text = "LOBBY"
+        title_surf = self.font_large.render(title_text, True, (255, 255, 255))
+        tx = w // 2 - title_surf.get_width() // 2
+        ty = max(20, h // 2 - 230)
+        for r in range(6, 0, -2):
+            alpha = max(10, int(60 - r * 8))
+            shadow = self.font_large.render(title_text, True, (0, 200, 230))
+            shadow.set_alpha(alpha)
+            self.screen.blit(shadow, (tx + r, ty + r))
+        self.screen.blit(title_surf, (tx, ty))
 
         # Map / Mode info
-        info = self.medium.render(f"Map: {self.map.name}  |  Mode: Deathmatch", True, (180, 180, 200))
-        self.screen.blit(info, (SCREEN_W // 2 - info.get_width() // 2, 110))
+        info = self.font_medium.render(f"Map: {self.map.name}  |  Mode: Deathmatch", True, (160, 160, 180))
+        self.screen.blit(info, (w // 2 - info.get_width() // 2, ty + title_surf.get_height() + 12))
 
-        # Player list
-        card_w = 140
-        card_h = 160
-        gap = 30
-        total_w = len(self.players) * card_w + (len(self.players) - 1) * gap
-        start_x = SCREEN_W // 2 - total_w // 2
-        y = 180
-
+        # Player cards
         for i, (pid, p) in enumerate(self.players.items()):
-            rect = pygame.Rect(start_x + i * (card_w + gap), y, card_w, card_h)
-            is_ready = p.get("ready", False)
-            border = (100, 255, 100) if is_ready else (200, 60, 60)
-            bg = (35, 35, 50)
-            pygame.draw.rect(self.screen, bg, rect, border_radius=10)
-            pygame.draw.rect(self.screen, border, rect, 3, border_radius=10)
-
-            head = _get_head(p["char_id"], 48)
-            if head:
-                hr = head.get_rect(center=(rect.centerx, rect.y + 50))
-                self.screen.blit(head, hr)
-            else:
-                col = tuple(p["color"])
-                pygame.draw.ellipse(self.screen, col, (rect.centerx - 24, rect.y + 26, 48, 48))
-                ini = self.small.render(p["name"][:2].upper(), True, (255, 255, 255))
-                self.screen.blit(ini, (rect.centerx - ini.get_width() // 2, rect.y + 40))
-
-            name = self.small.render(p["name"], True, (255, 255, 255))
-            self.screen.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 80))
-
-            status = self.small.render("READY" if is_ready else "NOT READY", True,
-                                        (100, 255, 100) if is_ready else (255, 80, 80))
-            self.screen.blit(status, (rect.centerx - status.get_width() // 2, rect.y + 105))
-
-            if pid == 0:
-                host_label = self.small.render("(HOST)", True, (255, 215, 0))
-                self.screen.blit(host_label, (rect.centerx - host_label.get_width() // 2, rect.y + 128))
+            x = self._player_start_x + i * (self._player_card_w + self._player_gap)
+            self._draw_player_card(p, x, self._player_card_y, is_host=(pid == 0), pulse=self._pulse)
 
         # Start button
         can_start = self._all_ready()
-        mx, my = pygame.mouse.get_pos()
         s_hover = self.start_btn.collidepoint(mx, my)
-        s_bg = (80, 180, 80) if (can_start and s_hover) else ((60, 120, 60) if can_start else (50, 50, 60))
-        pygame.draw.rect(self.screen, s_bg, self.start_btn, border_radius=6)
-        st = self.medium.render("START GAME", True, (255, 255, 255) if can_start else (120, 120, 120))
-        self.screen.blit(st, (self.start_btn.centerx - st.get_width() // 2,
-                               self.start_btn.centery - st.get_height() // 2))
+        _draw_glow_button(self.screen, self.start_btn, "START GAME", self.font_medium,
+                         (50, 160, 60), (80, 255, 100), hover=s_hover, enabled=can_start)
 
         # Back button
         b_hover = self.back_btn.collidepoint(mx, my)
-        pygame.draw.rect(self.screen, (140, 60, 60) if b_hover else (100, 60, 60), self.back_btn, border_radius=6)
-        bt = self.medium.render("BACK", True, (255, 255, 255))
-        self.screen.blit(bt, (self.back_btn.centerx - bt.get_width() // 2, self.back_btn.centery - bt.get_height() // 2))
+        _draw_glow_button(self.screen, self.back_btn, "BACK", self.font_medium,
+                         (120, 50, 50), (255, 80, 80), hover=b_hover)
 
         # Waiting text
         if not can_start:
-            wait = self.small.render("Waiting for all players to ready up...", True, (180, 180, 180))
-            self.screen.blit(wait, (SCREEN_W // 2 - wait.get_width() // 2, 490))
+            wait = self.font_small.render("Waiting for all players to ready up...", True, (140, 140, 155))
+            self.screen.blit(wait, (w // 2 - wait.get_width() // 2, self.start_btn.bottom + 8))
 
     def run(self):
         self.next_scene = None
         while self.running:
-            self.clock.tick(FPS)
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            self.grid_offset += 6 * dt
+            self._pulse += 3 * dt
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
@@ -219,12 +323,14 @@ class ClientLobby:
         self.lobby_data = None
         self.ready = False
 
-        self.font = pygame.font.Font(None, 44)
-        self.medium = pygame.font.Font(None, 32)
-        self.small = pygame.font.Font(None, 26)
+        self.font_large = pygame.font.Font(None, 72)
+        self.font_medium = pygame.font.Font(None, 34)
+        self.font_small = pygame.font.Font(None, 24)
 
-        self.ready_btn = pygame.Rect(SCREEN_W // 2 - 110, 520, 220, 52)
-        self.leave_btn = pygame.Rect(SCREEN_W // 2 - 110, 590, 220, 44)
+        self.ready_btn = pygame.Rect(0, 0, 240, 56)
+        self.leave_btn = pygame.Rect(0, 0, 200, 48)
+        self.grid_offset = 0.0
+        self._pulse = 0.0
 
     def handle_packets(self):
         for data in self.net.pump():
@@ -259,85 +365,142 @@ class ClientLobby:
             from scenes.menu import MenuScene
             self.next_scene = MenuScene(self.screen, self.clock)
 
-    def draw(self):
-        self.screen.fill((20, 20, 30))
+    def _layout(self, w, h, player_count):
+        card_w = 140
+        card_h = 170
+        card_gap = 22
+        total_cards_w = player_count * card_w + (player_count - 1) * card_gap
 
-        title = self.font.render("LOBBY", True, (255, 255, 255))
-        self.screen.blit(title, (SCREEN_W // 2 - title.get_width() // 2, 60))
+        title_h = 55
+        title_gap = 25
+        info_h = 25
+        info_gap = 30
+        cards_h = card_h
+        cards_to_buttons = 40
+        ready_h = 56
+        btn_gap = 14
+        leave_h = 48
+        block_h = title_h + title_gap + info_h + info_gap + cards_h + cards_to_buttons + ready_h + btn_gap + leave_h
+
+        block_top = max(30, h // 2 - block_h // 2)
+
+        title_y = block_top
+        info_y = title_y + title_h + title_gap
+        cards_y = info_y + info_h + info_gap
+        ready_y = cards_y + cards_h + cards_to_buttons
+        leave_y = ready_y + ready_h + btn_gap
+
+        start_x = w // 2 - total_cards_w // 2
+        self._player_start_x = start_x
+        self._player_card_y = cards_y
+        self._player_card_w = card_w
+        self._player_card_h = card_h
+        self._player_gap = card_gap
+
+        self.ready_btn.center = (w // 2, ready_y + ready_h // 2)
+        self.leave_btn.center = (w // 2, leave_y + leave_h // 2)
+
+    def _draw_player_card(self, p, x, y, is_me=False, pulse=0.0):
+        rect = pygame.Rect(x, y, self._player_card_w, self._player_card_h)
+        screen = self.screen
+        is_ready = p.get("ready", False)
+
+        if is_ready:
+            glow_alpha = int(20 + math.sin(pulse) * 10)
+            for r in range(12, 0, -4):
+                gs = pygame.Surface((rect.w + r * 2, rect.h + r * 2), pygame.SRCALPHA)
+                pygame.draw.rect(gs, (100, 255, 100, glow_alpha),
+                                 (0, 0, rect.w + r * 2, rect.h + r * 2), border_radius=14)
+                screen.blit(gs, (rect.x - r, rect.y - r))
+
+        bg = (28, 28, 40) if is_ready else (22, 22, 32)
+        pygame.draw.rect(screen, bg, rect, border_radius=12)
+
+        border_col = (255, 215, 0) if is_me else ((100, 255, 100) if is_ready else (200, 60, 60))
+        pygame.draw.rect(screen, border_col, rect, 3, border_radius=12)
+
+        # Head
+        head_size = 64
+        head = _get_head(p.get("char_id", "sonny"), head_size)
+        head_y = rect.y + 12
+        if head:
+            hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
+            screen.blit(head, hr)
+        else:
+            col = tuple(p.get("color", (255, 255, 255)))
+            r = head_size // 2
+            pygame.draw.ellipse(screen, col, (rect.centerx - r, head_y, head_size, head_size))
+            pygame.draw.ellipse(screen, (255, 255, 255), (rect.centerx - r, head_y, head_size, head_size), width=2)
+
+        # Name
+        name = self.font_small.render(p.get("name", ""), True, (255, 255, 255))
+        screen.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 84))
+
+        # Status
+        status_text = "READY" if is_ready else "NOT READY"
+        status_col = (100, 255, 100) if is_ready else (255, 80, 80)
+        status = self.font_small.render(status_text, True, status_col)
+        screen.blit(status, (rect.centerx - status.get_width() // 2, rect.y + 108))
+
+        if is_me:
+            me_label = self.font_small.render("(YOU)", True, (255, 215, 0))
+            screen.blit(me_label, (rect.centerx - me_label.get_width() // 2, rect.bottom - 22))
+
+    def draw(self):
+        w, h = self.screen.get_size()
+        mx, my = pygame.mouse.get_pos()
+
+        self.screen.fill((12, 12, 18))
+        _draw_bg_grid(self.screen, self.grid_offset)
+
+        # Title
+        title_text = "LOBBY"
+        title_surf = self.font_large.render(title_text, True, (255, 255, 255))
+        tx = w // 2 - title_surf.get_width() // 2
+        ty = max(20, h // 2 - 230)
+        for r in range(6, 0, -2):
+            alpha = max(10, int(60 - r * 8))
+            shadow = self.font_large.render(title_text, True, (0, 200, 230))
+            shadow.set_alpha(alpha)
+            self.screen.blit(shadow, (tx + r, ty + r))
+        self.screen.blit(title_surf, (tx, ty))
 
         if not self.lobby_data:
-            wait = self.medium.render("Connecting to lobby...", True, (180, 180, 180))
-            self.screen.blit(wait, (SCREEN_W // 2 - wait.get_width() // 2, 300))
-            pygame.display.flip()
+            wait = self.font_medium.render("Connecting to lobby...", True, (160, 160, 180))
+            self.screen.blit(wait, (w // 2 - wait.get_width() // 2, h // 2))
             return
 
         # Map / Mode
         map_name = self.lobby_data.get("map", {}).get("name", "")
-        info = self.medium.render(f"Map: {map_name}  |  Mode: Deathmatch", True, (180, 180, 200))
-        self.screen.blit(info, (SCREEN_W // 2 - info.get_width() // 2, 110))
+        info = self.font_medium.render(f"Map: {map_name}  |  Mode: Deathmatch", True, (160, 160, 180))
+        self.screen.blit(info, (w // 2 - info.get_width() // 2, ty + title_surf.get_height() + 12))
 
-        # Players
+        # Player cards
         players = self.lobby_data.get("players", [])
-        card_w = 140
-        card_h = 160
-        gap = 30
-        total_w = len(players) * card_w + (len(players) - 1) * gap
-        start_x = SCREEN_W // 2 - total_w // 2
-        y = 180
-
+        self._layout(w, h, len(players))
         for i, p in enumerate(players):
-            rect = pygame.Rect(start_x + i * (card_w + gap), y, card_w, card_h)
-            is_ready = p.get("ready", False)
-            is_me = p.get("pid") == self.my_pid
-            border = (100, 255, 100) if is_ready else (200, 60, 60)
-            if is_me:
-                border = (255, 215, 0)  # gold ring for self
-            bg = (35, 35, 50)
-            pygame.draw.rect(self.screen, bg, rect, border_radius=10)
-            pygame.draw.rect(self.screen, border, rect, 3, border_radius=10)
-
-            head = _get_head(p.get("char_id", "sonny"), 48)
-            if head:
-                hr = head.get_rect(center=(rect.centerx, rect.y + 50))
-                self.screen.blit(head, hr)
-            else:
-                col = tuple(p.get("color", (255, 255, 255)))
-                pygame.draw.ellipse(self.screen, col, (rect.centerx - 24, rect.y + 26, 48, 48))
-                ini = self.small.render(p.get("name", "")[:2].upper(), True, (255, 255, 255))
-                self.screen.blit(ini, (rect.centerx - ini.get_width() // 2, rect.y + 40))
-
-            name = self.small.render(p.get("name", ""), True, (255, 255, 255))
-            self.screen.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 80))
-
-            status = self.small.render("READY" if is_ready else "NOT READY", True,
-                                        (100, 255, 100) if is_ready else (255, 80, 80))
-            self.screen.blit(status, (rect.centerx - status.get_width() // 2, rect.y + 105))
-
-            if is_me:
-                me_label = self.small.render("(YOU)", True, (255, 215, 0))
-                self.screen.blit(me_label, (rect.centerx - me_label.get_width() // 2, rect.y + 128))
+            x = self._player_start_x + i * (self._player_card_w + self._player_gap)
+            self._draw_player_card(p, x, self._player_card_y, is_me=(p.get("pid") == self.my_pid), pulse=self._pulse)
 
         # Ready button
-        mx, my = pygame.mouse.get_pos()
         r_hover = self.ready_btn.collidepoint(mx, my)
-        r_bg = (80, 180, 80) if self.ready else (180, 60, 60)
-        if r_hover:
-            r_bg = tuple(min(255, c + 30) for c in r_bg)
-        pygame.draw.rect(self.screen, r_bg, self.ready_btn, border_radius=6)
-        rt = self.medium.render("READY" if self.ready else "NOT READY", True, (255, 255, 255))
-        self.screen.blit(rt, (self.ready_btn.centerx - rt.get_width() // 2,
-                               self.ready_btn.centery - rt.get_height() // 2))
+        ready_col = (50, 160, 60) if self.ready else (180, 60, 60)
+        ready_glow = (80, 255, 100) if self.ready else (255, 80, 80)
+        _draw_glow_button(self.screen, self.ready_btn, "READY" if self.ready else "NOT READY",
+                         self.font_medium, ready_col, ready_glow, hover=r_hover)
 
         # Leave button
         l_hover = self.leave_btn.collidepoint(mx, my)
-        pygame.draw.rect(self.screen, (140, 60, 60) if l_hover else (100, 60, 60), self.leave_btn, border_radius=6)
-        lt = self.medium.render("LEAVE", True, (255, 255, 255))
-        self.screen.blit(lt, (self.leave_btn.centerx - lt.get_width() // 2, self.leave_btn.centery - lt.get_height() // 2))
+        _draw_glow_button(self.screen, self.leave_btn, "LEAVE", self.font_medium,
+                         (120, 50, 50), (255, 80, 80), hover=l_hover)
 
     def run(self):
         self.next_scene = None
         while self.running:
-            self.clock.tick(FPS)
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            self.grid_offset += 6 * dt
+            self._pulse += 3 * dt
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
