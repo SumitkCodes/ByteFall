@@ -199,8 +199,15 @@ class HostArena:
             b.pierce_players = pierce_players
             # Jacob: bouncing popcorn bullets
             if p.ult_active and p.ability_id == "directors_cut":
-                b.max_bounces = 2
+                b.max_bounces = 12
                 b.trail = True
+                b.life = 3.0
+                # Spray-and-pray: random initial scatter + slower speed
+                speed = math.hypot(b.vx, b.vy)
+                angle = math.atan2(b.vy, b.vx) + math.radians(random.uniform(-20, 20))
+                speed *= 0.75
+                b.vx = math.cos(angle) * speed
+                b.vy = math.sin(angle) * speed
             self.next_bid += 1
             bx = p.x + math.cos(actual_angle) * 22
             by = p.y + math.sin(actual_angle) * 22
@@ -217,8 +224,14 @@ class HostArena:
                 b.pierce_walls = pierce_walls
                 b.pierce_players = pierce_players
                 if p.ult_active and p.ability_id == "directors_cut":
-                    b.max_bounces = 2
+                    b.max_bounces = 12
                     b.trail = True
+                    b.life = 3.0
+                    speed = math.hypot(b.vx, b.vy)
+                    angle = math.atan2(b.vy, b.vx) + math.radians(random.uniform(-20, 20))
+                    speed *= 0.75
+                    b.vx = math.cos(angle) * speed
+                    b.vy = math.sin(angle) * speed
                 self.next_bid += 1
                 bx = p.x + math.cos(off) * 22
                 by = p.y + math.sin(off) * 22
@@ -481,18 +494,25 @@ class HostArena:
                         overlap_x = min(overlap_left, overlap_right)
                         overlap_y = min(overlap_top, overlap_bottom)
 
+                        # Chaotic popcorn bounce: random scatter instead of perfect reflection
+                        speed = math.hypot(b.vx, b.vy)
                         if overlap_x <= overlap_y:
-                            b.vx = -b.vx
+                            base_angle = math.atan2(b.vy, -b.vx)
                             if br.centerx < w.centerx:
                                 b.x -= overlap_left
                             else:
                                 b.x += overlap_right
                         else:
-                            b.vy = -b.vy
+                            base_angle = math.atan2(-b.vy, b.vx)
                             if br.centery < w.centery:
                                 b.y -= overlap_top
                             else:
                                 b.y += overlap_bottom
+
+                        scatter = math.radians(random.uniform(-50, 50))
+                        new_angle = base_angle + scatter
+                        b.vx = math.cos(new_angle) * speed
+                        b.vy = math.sin(new_angle) * speed
 
                         b.bounces += 1
                         bounced = True

@@ -84,7 +84,7 @@ def _sonny_activate(p, arena):
 def _jacob_activate(p, arena):
     p.ult_active = True
     p.ult_timer = 30.0
-    p.ult_data = {"shots": 0, "max_shots": 10, "phase": "active"}
+    p.ult_data = {"shots": 0, "max_shots": 15, "phase": "active"}
     arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 30.0}
     arena.ability_popup = {"name": "Jacob - Director's Cut", "life": 1.5, "color": (255, 140, 0)}
 

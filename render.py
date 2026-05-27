@@ -206,9 +206,11 @@ def draw_particles(screen, particles: list):
         screen.blit(surf, (x - size, y - size))
 
 
-def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, max_bounces: int = 2):
-    """Simulate bullet path with bounces for Jacob's aim guide."""
-    speed = 720
+def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, max_bounces: int = 12):
+    """Simulate bullet path with chaotic bounces for Jacob's aim guide."""
+    speed = 540  # matches 75% of 720
+    # Apply same initial scatter as host
+    angle = angle + math.radians(random.uniform(-20, 20))
     vx = math.cos(angle) * speed
     vy = math.sin(angle) * speed
     cx = px + math.cos(angle) * 22
@@ -217,7 +219,7 @@ def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, ma
     segments = []
     bounces = 0
     step = 5.0
-    max_dist = 1500
+    max_dist = 2000
     dist = 0
     prev_x, prev_y = cx, cy
 
@@ -243,18 +245,24 @@ def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, ma
             ox = min(ol, or_)
             oy = min(ot, ob)
 
+            # Chaotic popcorn bounce
             if ox <= oy:
-                vx = -vx
+                base_angle = math.atan2(vy, -vx)
                 if br.centerx < hit.centerx:
                     cx -= ol
                 else:
                     cx += or_
             else:
-                vy = -vy
+                base_angle = math.atan2(-vy, vx)
                 if br.centery < hit.centery:
                     cy -= ot
                 else:
                     cy += ob
+
+            scatter = math.radians(random.uniform(-50, 50))
+            new_angle = base_angle + scatter
+            vx = math.cos(new_angle) * speed
+            vy = math.sin(new_angle) * speed
 
             segments.append((prev_x, prev_y, cx, cy))
             prev_x, prev_y = cx, cy
@@ -270,16 +278,15 @@ def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, ma
 
 
 def _draw_trajectory(screen, px: float, py: float, angle: float, wall_rects: list):
-    segments = _predict_trajectory(px, py, angle, wall_rects)
-    if not segments:
-        return
-
+    # Spray-and-pray: draw multiple chaotic possible paths
     surf = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
-    for i, (x1, y1, x2, y2) in enumerate(segments):
-        alpha = int(160 - i * 35)
-        pygame.draw.line(surf, (255, 215, 0, alpha), (x1, y1), (x2, y2), 2)
-        if i < len(segments) - 1:
-            pygame.draw.circle(surf, (255, 255, 255, alpha + 50), (int(x2), int(y2)), 4)
+    for _ in range(5):
+        segments = _predict_trajectory(px, py, angle, wall_rects)
+        for i, (x1, y1, x2, y2) in enumerate(segments):
+            alpha = int(100 - i * 12)
+            pygame.draw.line(surf, (255, 215, 0, max(10, alpha)), (x1, y1), (x2, y2), 1)
+            if i < len(segments) - 1:
+                pygame.draw.circle(surf, (255, 255, 255, max(15, alpha + 30)), (int(x2), int(y2)), 3)
     screen.blit(surf, (0, 0))
 
 
@@ -1009,10 +1016,10 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
     if state.get("ground_decals"):
         draw_ground_decals(world, state["ground_decals"])
 
-    # Trajectory guide for Jacob's bouncing popcorn bullets
-    me = state.get("p", {}).get(str(local_pid)) if state else None
-    if me and me.get("ab") == "directors_cut" and me.get("ua"):
-        _draw_trajectory(world, me["x"], me["y"], me["a"], wall_rects)
+    # Trajectory guide for Jacob's bouncing popcorn bullets (hidden — spray-and-pray is chaotic)
+    # me = state.get("p", {}).get(str(local_pid)) if state else None
+    # if me and me.get("ab") == "directors_cut" and me.get("ua"):
+    #     _draw_trajectory(world, me["x"], me["y"], me["a"], wall_rects)
 
     # Players
     draw_players(world, state.get("p", {}), local_pid)
