@@ -6,6 +6,7 @@ from core.physics import resolve_walls
 from core.utils import keys_to_str, get_ip
 from core.weapon import WEAPONS
 from core.maps import get_map
+from core.gamemode import get_mode
 from net.host import HostNet
 from net.protocol import decode, build_state
 from render import draw_arena, draw_pause_menu
@@ -28,13 +29,20 @@ class HostArena:
         self.bullets = []
         self.next_bid = 1
 
+        self.mode = get_mode("deathmatch")
+        self.mode.setup(self)
+
         self.local_input = {"k": "", "m": [0, 0], "f": False}
 
-        # Pause menu
+        # Pause / game over
         self.paused = False
+        self.game_over_data = None
         self.pause_buttons = {
             "Resume": {"rect": pygame.Rect(540, 260, 200, 50)},
             "Return to Menu": {"rect": pygame.Rect(540, 330, 200, 50)},
+        }
+        self.game_over_buttons = {
+            "Return to Menu": {"rect": pygame.Rect(540, 490, 200, 50)},
         }
 
     # ------------------------------------------------------------------
@@ -85,7 +93,13 @@ class HostArena:
                 self._spawn_bullet(pid, off, weapon)
 
     def update(self, dt: float):
-        if self.paused:
+        if self.paused or not self.mode.running:
+            return
+
+        winner = self.mode.update(dt, self)
+        if winner:
+            self.paused = True
+            self.game_over_data = winner
             return
 
         # Gather local input
@@ -101,7 +115,7 @@ class HostArena:
         for pid, p in self.players.items():
             if not p.alive:
                 p.respawn_timer -= dt
-                if p.respawn_timer <= 0:
+                if p.respawn_timer <= 0 and self.mode.on_death(p, self):
                     p.alive = True
                     p.hp = p.max_hp
                     p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
@@ -157,12 +171,12 @@ class HostArena:
                     hit = True
                     if p.hp <= 0:
                         p.alive = False
-                        p.respawn_timer = RESPAWN_TIME
-                        p.deaths += 1
                         killer = self.players.get(b.owner)
-                        if killer:
-                            killer.kills += 1
-                            killer.score += 100
+                        self.mode.on_kill(killer, p, self)
+                        if self.mode.on_death(p, self):
+                            p.respawn_timer = RESPAWN_TIME
+                        else:
+                            p.respawn_timer = 999999
                     break
             if hit and not b.pierce:
                 continue
@@ -177,14 +191,20 @@ class HostArena:
         }
 
     def _build_state(self):
-        return build_state(self.players, self.bullets, self._get_map_state())
+        state = build_state(self.players, self.bullets, self._get_map_state())
+        state["mode"] = self.mode.name
+        state["timer"] = self.mode.timer
+        if self.game_over_data:
+            state["game_over"] = self.game_over_data
+        return state
 
     # ------------------------------------------------------------------
     # Pause menu
     # ------------------------------------------------------------------
     def _handle_pause_click(self):
         mx, my = pygame.mouse.get_pos()
-        for label, data in self.pause_buttons.items():
+        buttons = self.game_over_buttons if self.game_over_data else self.pause_buttons
+        for label, data in buttons.items():
             if data["rect"].collidepoint(mx, my):
                 if label == "Resume":
                     self.paused = False
@@ -208,7 +228,11 @@ class HostArena:
         )
         self.screen.blit(tip, (12, 720 - 28))
 
-        if self.paused:
+        if self.game_over_data:
+            mx, my = pygame.mouse.get_pos()
+            from render import draw_win_screen
+            draw_win_screen(self.screen, self.game_over_data, self.game_over_buttons, (mx, my))
+        elif self.paused:
             mx, my = pygame.mouse.get_pos()
             draw_pause_menu(self.screen, self.pause_buttons, (mx, my))
 

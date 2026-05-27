@@ -24,6 +24,9 @@ class ClientArena:
             "Resume": {"rect": pygame.Rect(540, 260, 200, 50)},
             "Return to Menu": {"rect": pygame.Rect(540, 330, 200, 50)},
         }
+        self.game_over_buttons = {
+            "Return to Menu": {"rect": pygame.Rect(540, 490, 200, 50)},
+        }
 
     def handle_packets(self):
         for data in self.net.pump():
@@ -56,7 +59,9 @@ class ClientArena:
 
     def _handle_pause_click(self):
         mx, my = pygame.mouse.get_pos()
-        for label, data in self.pause_buttons.items():
+        is_over = self.state and self.state.get("game_over")
+        buttons = self.game_over_buttons if is_over else self.pause_buttons
+        for label, data in buttons.items():
             if data["rect"].collidepoint(mx, my):
                 if label == "Resume":
                     self.paused = False
@@ -66,13 +71,18 @@ class ClientArena:
                     self.next_scene = MenuScene(self.screen, self.clock)
 
     def draw(self):
-        draw_arena(self.screen, self.state, local_pid=self.my_pid, show_scores=True)
+        is_over = self.state and self.state.get("game_over")
+        draw_arena(self.screen, self.state, local_pid=self.my_pid, show_scores=not is_over)
         if not self.connected:
             font = pygame.font.Font(None, 44)
             t = font.render("Connecting...", True, (255, 255, 255))
             self.screen.blit(t, (SCREEN_W // 2 - t.get_width() // 2, SCREEN_H // 2 + 50))
 
-        if self.paused:
+        if is_over:
+            mx, my = pygame.mouse.get_pos()
+            from render import draw_win_screen
+            draw_win_screen(self.screen, self.state["game_over"], self.game_over_buttons, (mx, my))
+        elif self.paused:
             mx, my = pygame.mouse.get_pos()
             draw_pause_menu(self.screen, self.pause_buttons, (mx, my))
 

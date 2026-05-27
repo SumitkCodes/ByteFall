@@ -148,7 +148,7 @@ def draw_bullets(screen, bullets_state: list):
         pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
 
 
-def draw_hud(screen, local_pid=None, map_name=""):
+def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name=""):
     _, _, small_font = _fonts()
     hint = small_font.render("WASD move | Mouse aim | Click shoot | ESC menu", True, (160, 160, 160))
     screen.blit(hint, (12, 12))
@@ -156,6 +156,15 @@ def draw_hud(screen, local_pid=None, map_name=""):
         col = PLAYER_COLORS[local_pid % len(PLAYER_COLORS)]
         you = small_font.render(f"You: P{local_pid}", True, col)
         screen.blit(you, (12, 38))
+    if mode_name:
+        mn = small_font.render(f"{mode_name}", True, (200, 200, 255))
+        screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 12))
+    if timer is not None:
+        m = int(timer // 60)
+        s = int(timer % 60)
+        col = (255, 80, 80) if timer <= 10 else (255, 255, 255)
+        time_txt = small_font.render(f"{m}:{s:02d}", True, col)
+        screen.blit(time_txt, (SCREEN_W // 2 - time_txt.get_width() // 2, 12))
     if map_name:
         mn = small_font.render(f"Map: {map_name}", True, (140, 140, 160))
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 720 - 28))
@@ -194,7 +203,9 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True):
     draw_players(screen, state.get("p", {}))
     draw_bullets(screen, state.get("b", []))
     map_name = state.get("map", {}).get("name", "")
-    draw_hud(screen, local_pid, map_name)
+    timer = state.get("timer")
+    mode_name = state.get("mode", "")
+    draw_hud(screen, local_pid, map_name, timer=timer, mode_name=mode_name)
     if show_scores:
         draw_scoreboard(screen, state.get("p", {}))
 
@@ -279,3 +290,75 @@ def draw_pause_menu(screen, buttons: dict, mouse_pos: tuple):
             pygame.draw.rect(screen, (180, 180, 255), rect, 2, border_radius=6)
         txt = medium.render(label, True, (255, 255, 255))
         screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
+
+
+def draw_win_screen(screen, game_over: dict, buttons: dict, mouse_pos: tuple):
+    """Draw match end podium screen."""
+    # Dark overlay
+    overlay = pygame.Surface((SCREEN_W, SCREEN_H))
+    overlay.set_alpha(200)
+    overlay.fill((10, 10, 20))
+    screen.blit(overlay, (0, 0))
+
+    large, medium, small = _fonts()
+
+    # Title
+    title = large.render("MATCH OVER", True, (255, 215, 0))
+    screen.blit(title, (SCREEN_W // 2 - title.get_width() // 2, 80))
+
+    mode = game_over.get("mode", "")
+    mode_txt = medium.render(mode, True, (180, 180, 200))
+    screen.blit(mode_txt, (SCREEN_W // 2 - mode_txt.get_width() // 2, 130))
+
+    # Podium
+    podium = game_over.get("podium", [])
+    if len(podium) >= 1:
+        _draw_podium_slot(screen, 1, podium[0], 640, 220, (255, 215, 0), large, medium, small)
+    if len(podium) >= 2:
+        _draw_podium_slot(screen, 2, podium[1], 400, 280, (192, 192, 192), large, medium, small)
+    if len(podium) >= 3:
+        _draw_podium_slot(screen, 3, podium[2], 880, 300, (205, 127, 50), large, medium, small)
+
+    # Buttons
+    for label, data in buttons.items():
+        rect = data["rect"]
+        hover = rect.collidepoint(mouse_pos)
+        bg = (80, 100, 200) if hover else (60, 60, 100)
+        pygame.draw.rect(screen, bg, rect, border_radius=6)
+        if hover:
+            pygame.draw.rect(screen, (180, 180, 255), rect, 2, border_radius=6)
+        txt = medium.render(label, True, (255, 255, 255))
+        screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
+
+
+def _draw_podium_slot(screen, rank: int, pdata: dict, cx: int, y: int, color, large, medium, small):
+    """Draw one podium position."""
+    char_id = pdata.get("ch", "mate1")
+    name = pdata.get("name", f"P{pdata.get('pid', '?')}")
+    # Use character registry name
+    char = get_character(char_id)
+    name = char.name
+
+    head = _get_head(char_id, 48)
+    if head:
+        hr = head.get_rect(center=(cx, y + 30))
+        screen.blit(head, hr)
+    else:
+        pygame.draw.ellipse(screen, char.color, (cx - 24, y + 6, 48, 48))
+        ini = small.render(char.initials, True, (255, 255, 255))
+        screen.blit(ini, (cx - ini.get_width() // 2, y + 24))
+
+    # Rank
+    rank_txt = large.render(f"#{rank}", True, color)
+    screen.blit(rank_txt, (cx - rank_txt.get_width() // 2, y - 45))
+
+    # Name
+    name_txt = medium.render(name, True, (255, 255, 255))
+    screen.blit(name_txt, (cx - name_txt.get_width() // 2, y + 58))
+
+    # Score / K-D
+    score = pdata.get("sc", 0)
+    kills = pdata.get("k", 0)
+    deaths = pdata.get("d", 0)
+    stats = small.render(f"{score} pts  ({kills}/{deaths})", True, (180, 180, 180))
+    screen.blit(stats, (cx - stats.get_width() // 2, y + 88))
