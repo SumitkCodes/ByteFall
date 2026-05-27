@@ -1,0 +1,578 @@
+"""Character abilities - cinematic powers with big visuals."""
+
+import math
+import random
+from dataclasses import dataclass
+from typing import Dict, Callable
+from config import PLAYER_SIZE, SCREEN_W, SCREEN_H
+
+
+@dataclass
+class Ability:
+    name: str
+    on_activate: Callable = None
+    on_tick: Callable = None
+    on_end: Callable = None
+
+
+# ---------------------------------------------------------------------------
+# Sonny - Reverse Shell (auto-target hacking)
+# ---------------------------------------------------------------------------
+
+def _sonny_activate(p, arena):
+    # Find nearest enemy
+    nearest = None
+    nearest_dist = 99999
+    for target in arena.players.values():
+        if target.pid == p.pid or not target.alive:
+            continue
+        dist = math.hypot(target.x - p.x, target.y - p.y)
+        if dist < nearest_dist:
+            nearest_dist = dist
+            nearest = target
+
+    if nearest and nearest_dist < 600:
+        nearest.inverted = True
+        nearest.invert_timer = 2.5
+        # Cinematic: circuit line + glitch particles
+        arena.vfx.append({
+            "type": "circuit",
+            "x1": p.x, "y1": p.y,
+            "x2": nearest.x, "y2": nearest.y,
+            "life": 0.6, "max_life": 0.6,
+            "color": (0, 255, 100),
+        })
+        # Glitch burst on victim
+        arena.vfx.append({
+            "type": "glitch_burst",
+            "x": nearest.x, "y": nearest.y,
+            "life": 2.5, "max_life": 2.5,
+            "color": (0, 255, 100),
+        })
+        for _ in range(12):
+            arena.particles.append({
+                "x": nearest.x, "y": nearest.y,
+                "vx": random.uniform(-80, 80),
+                "vy": random.uniform(-80, 80),
+                "life": random.uniform(0.3, 0.8),
+                "max_life": 0.8,
+                "color": (0, 255, 100),
+                "size": random.randint(2, 4),
+            })
+    else:
+        # No target - just a burst, charge refunded partially
+        p.charge = 50.0
+        arena.vfx.append({
+            "type": "burst",
+            "x": p.x, "y": p.y,
+            "color": (0, 255, 100),
+            "life": 0.4, "max_life": 0.4,
+            "radius": 40,
+        })
+        return
+
+    p.charge = 0.0
+    p.ult_active = False
+    arena.ability_popup = {"name": "Sonny - Reverse Shell", "life": 1.5, "color": (0, 255, 100)}
+
+
+# ---------------------------------------------------------------------------
+# Jacob - Director's Cut (slow-mo + B&W + light trails)
+# ---------------------------------------------------------------------------
+
+def _jacob_activate(p, arena):
+    p.ult_active = True
+    p.ult_timer = 3.0
+    p.ult_data = {"shots": 0, "max_shots": 5, "phase": "active"}
+    arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 3.0}
+    arena.ability_popup = {"name": "Jacob - Director's Cut", "life": 1.5, "color": (255, 140, 0)}
+
+
+def _jacob_tick(p, arena, dt):
+    if p.ult_data.get("phase") == "active":
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            _jacob_end(p, arena)
+
+
+def _jacob_end(p, arena):
+    p.ult_active = False
+    p.charge = 0.0
+    p.ult_data = {}
+    arena.screen_effect = None
+    # Shutter flash
+    arena.vfx.append({
+        "type": "flash",
+        "color": (255, 255, 255),
+        "life": 0.15, "max_life": 0.15,
+        "intensity": 0.8,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Finn - Open Bar (liquid courage + spill trail)
+# ---------------------------------------------------------------------------
+
+def _finn_activate(p, arena):
+    p.ult_active = True
+    p.ult_timer = 3.0
+    p.ult_data = {"phase": "buff"}
+    arena.ability_popup = {"name": "Finn - Open Bar", "life": 1.5, "color": (255, 200, 80)}
+    # Initial burst
+    arena.vfx.append({
+        "type": "burst",
+        "x": p.x, "y": p.y,
+        "color": (255, 200, 80),
+        "life": 0.5, "max_life": 0.5,
+        "radius": 60,
+    })
+
+
+def _finn_tick(p, arena, dt):
+    if p.ult_data["phase"] == "buff":
+        # Spill trail every frame
+        if random.random() < 0.3:
+            arena.ground_decals.append({
+                "x": p.x + random.uniform(-10, 10),
+                "y": p.y + random.uniform(-10, 10),
+                "radius": random.uniform(8, 16),
+                "color": (255, 200, 80),
+                "life": 1.5, "max_life": 1.5,
+            })
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            p.ult_data["phase"] = "hangover"
+            p.ult_timer = 1.0
+            arena.vfx.append({
+                "type": "burst",
+                "x": p.x, "y": p.y,
+                "color": (100, 80, 40),
+                "life": 0.3, "max_life": 0.3,
+                "radius": 30,
+            })
+    elif p.ult_data["phase"] == "hangover":
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            p.ult_active = False
+            p.charge = 0.0
+            p.ult_data = {}
+
+
+# ---------------------------------------------------------------------------
+# Isaak - Chi Blast (meditation + thick beam + shake)
+# ---------------------------------------------------------------------------
+
+def _isaak_activate(p, arena):
+    p.ult_active = True
+    p.ult_timer = 1.5
+    p.ult_data = {"phase": "windup"}
+    p.ult_sprite = True  # swap to meditation photo
+    arena.ability_popup = {"name": "Isaak - Chi Blast", "life": 1.5, "color": (255, 215, 0)}
+
+
+def _isaak_tick(p, arena, dt):
+    if p.ult_data["phase"] == "windup":
+        # Chi rings pulsing outward
+        if random.random() < 0.15:
+            arena.vfx.append({
+                "type": "chi_ring",
+                "x": p.x, "y": p.y,
+                "radius": 30,
+                "max_radius": 90,
+                "life": 0.8, "max_life": 0.8,
+                "color": (255, 215, 0),
+            })
+        # Levitation bob
+        p.ult_data["bob"] = p.ult_data.get("bob", 0) + dt * 4
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            _isaak_fire(p, arena)
+            p.ult_data["phase"] = "fired"
+            p.ult_timer = 0.4
+    elif p.ult_data["phase"] == "fired":
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            p.ult_active = False
+            p.charge = 0.0
+            p.ult_data = {}
+            p.ult_sprite = False
+
+
+def _isaak_fire(p, arena):
+    angle = p.angle
+    step = 6
+    max_dist = max(SCREEN_W, SCREEN_H) * 2
+    dx = math.cos(angle) * step
+    dy = math.sin(angle) * step
+    cx, cy = p.x, p.y
+    end_x, end_y = cx, cy
+    hit_ids = set()
+
+    for _ in range(int(max_dist / step)):
+        cx += dx
+        cy += dy
+        end_x, end_y = cx, cy
+        if not (0 <= cx <= SCREEN_W and 0 <= cy <= SCREEN_H):
+            break
+        # Scorch marks along beam path
+        if _ % 8 == 0:
+            arena.ground_decals.append({
+                "x": cx, "y": cy,
+                "radius": random.uniform(10, 18),
+                "color": (80, 60, 20),
+                "life": 2.0, "max_life": 2.0,
+            })
+        for target in arena.players.values():
+            if target.pid == p.pid or not target.alive:
+                continue
+            if target.pid in hit_ids:
+                continue
+            if target.rect().collidepoint(cx, cy):
+                target.hp -= 75
+                hit_ids.add(target.pid)
+                arena.hits.append({"v": target.pid, "d": 75, "x": cx, "y": cy})
+                if target.hp <= 0:
+                    target.alive = False
+                    killer = arena.players.get(p.pid)
+                    arena.mode.on_kill(killer, target, arena)
+                    if arena.mode.on_death(target, arena):
+                        target.respawn_timer = arena.RESPAWN_TIME
+                    else:
+                        target.respawn_timer = 999999
+                break
+
+    # Screen shake for everyone
+    arena.shake = {"intensity": 12, "decay": 20, "life": 0.4}
+    # Thick beam VFX
+    arena.vfx.append({
+        "type": "thick_beam",
+        "x1": p.x, "y1": p.y,
+        "x2": end_x, "y2": end_y,
+        "life": 0.35, "max_life": 0.35,
+        "color": (255, 215, 0),
+        "width": 24,
+    })
+    # Core beam (white-hot center)
+    arena.vfx.append({
+        "type": "thick_beam",
+        "x1": p.x, "y1": p.y,
+        "x2": end_x, "y2": end_y,
+        "life": 0.25, "max_life": 0.25,
+        "color": (255, 255, 200),
+        "width": 10,
+    })
+    # Beam particles
+    for _ in range(20):
+        t = random.random()
+        px = p.x + (end_x - p.x) * t
+        py = p.y + (end_y - p.y) * t
+        arena.particles.append({
+            "x": px, "y": py,
+            "vx": random.uniform(-60, 60),
+            "vy": random.uniform(-60, 60),
+            "life": random.uniform(0.2, 0.5),
+            "max_life": 0.5,
+            "color": (255, 255, 150),
+            "size": random.randint(3, 6),
+        })
+    # Flash
+    arena.vfx.append({
+        "type": "flash",
+        "color": (255, 215, 0),
+        "life": 0.2, "max_life": 0.2,
+        "intensity": 0.6,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Bailey - Truth Nuke (bomb with arc + explosion)
+# ---------------------------------------------------------------------------
+
+def _bailey_activate(p, arena):
+    p.ult_active = True
+    p.ult_timer = 0.5
+    p.ult_data = {"phase": "aim"}
+    arena.ability_popup = {"name": "Bailey - Truth Nuke", "life": 1.5, "color": (255, 0, 60)}
+
+
+def _bailey_tick(p, arena, dt):
+    if p.ult_data["phase"] == "aim":
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            _bailey_fire_bomb(p, arena)
+            p.ult_data["phase"] = "flying"
+    elif p.ult_data["phase"] == "flying":
+        bomb = p.ult_data.get("bomb")
+        if bomb:
+            bomb["life"] -= dt
+            # Move bomb
+            progress = 1 - (bomb["life"] / bomb["max_life"])
+            bomb["x"] = bomb["x1"] + (bomb["x2"] - bomb["x1"]) * progress
+            bomb["y"] = bomb["y1"] + (bomb["y2"] - bomb["y1"]) * progress
+            # Arc visual offset (parabola)
+            bomb["arc_y"] = math.sin(progress * math.pi) * 80
+            # Trail particles
+            if random.random() < 0.5:
+                arena.particles.append({
+                    "x": bomb["x"], "y": bomb["y"] - bomb["arc_y"],
+                    "vx": random.uniform(-20, 20),
+                    "vy": random.uniform(10, 40),
+                    "life": random.uniform(0.2, 0.4),
+                    "max_life": 0.4,
+                    "color": (255, 100, 50),
+                    "size": random.randint(2, 4),
+                })
+            if bomb["life"] <= 0:
+                _bailey_explode(p, arena, bomb["x"], bomb["y"])
+                p.ult_data["phase"] = "done"
+                p.ult_timer = 0.1
+        else:
+            p.ult_data["phase"] = "done"
+    elif p.ult_data["phase"] == "done":
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            p.ult_active = False
+            p.charge = 0.0
+            p.ult_data = {}
+
+
+def _bailey_fire_bomb(p, arena):
+    target_x = p.x + math.cos(p.angle) * 350
+    target_y = p.y + math.sin(p.angle) * 350
+    # Clamp to screen
+    target_x = max(50, min(SCREEN_W - 50, target_x))
+    target_y = max(50, min(SCREEN_H - 50, target_y))
+
+    bomb = {
+        "x1": p.x, "y1": p.y,
+        "x2": target_x, "y2": target_y,
+        "x": p.x, "y": p.y,
+        "arc_y": 0,
+        "life": 0.6, "max_life": 0.6,
+    }
+    p.ult_data["bomb"] = bomb
+    arena.bombs.append(bomb)
+
+
+def _bailey_explode(p, arena, x, y):
+    radius = 150
+    damage = 60
+    # Damage and knockback
+    for target in arena.players.values():
+        if target.pid == p.pid or not target.alive:
+            continue
+        dist = math.hypot(target.x - x, target.y - y)
+        if dist <= radius:
+            target.hp -= damage
+            # Heavy knockback
+            if dist > 0:
+                target.kb_x = ((target.x - x) / dist) * 400
+                target.kb_y = ((target.y - y) / dist) * 400
+            arena.hits.append({"v": target.pid, "d": damage, "x": target.x, "y": target.y})
+            if target.hp <= 0:
+                target.alive = False
+                killer = arena.players.get(p.pid)
+                arena.mode.on_kill(killer, target, arena)
+                if arena.mode.on_death(target, arena):
+                    target.respawn_timer = arena.RESPAWN_TIME
+                else:
+                    target.respawn_timer = 999999
+
+    # Screen shake
+    arena.shake = {"intensity": 15, "decay": 25, "life": 0.5}
+    # Explosion VFX
+    arena.vfx.append({
+        "type": "explosion",
+        "x": x, "y": y,
+        "radius": radius,
+        "life": 0.5, "max_life": 0.5,
+        "color": (255, 80, 30),
+    })
+    arena.vfx.append({
+        "type": "flash",
+        "color": (255, 200, 150),
+        "life": 0.2, "max_life": 0.2,
+        "intensity": 0.7,
+    })
+    # Explosion particles
+    for _ in range(40):
+        angle = random.random() * math.pi * 2
+        speed = random.uniform(100, 400)
+        arena.particles.append({
+            "x": x, "y": y,
+            "vx": math.cos(angle) * speed,
+            "vy": math.sin(angle) * speed,
+            "life": random.uniform(0.3, 0.8),
+            "max_life": 0.8,
+            "color": random.choice([(255, 100, 30), (255, 200, 50), (255, 80, 20)]),
+            "size": random.randint(3, 7),
+        })
+    # Ground scorch
+    arena.ground_decals.append({
+        "x": x, "y": y,
+        "radius": radius * 0.7,
+        "color": (60, 30, 10),
+        "life": 3.0, "max_life": 3.0,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Taj - Doomscroll (giant reel sliding across map)
+# ---------------------------------------------------------------------------
+
+_DOOMSCROLL_INDEX = 0
+
+
+def _next_doomscroll_index():
+    global _DOOMSCROLL_INDEX
+    idx = _DOOMSCROLL_INDEX
+    _DOOMSCROLL_INDEX = (_DOOMSCROLL_INDEX + 1) % 5
+    return idx
+
+def _taj_activate(p, arena):
+    p.ult_active = True
+    p.ult_timer = 1.5
+    p.ult_data = {"phase": "aim", "aim_angle": p.angle}
+    arena.ability_popup = {"name": "Taj - Doomscroll", "life": 1.5, "color": (255, 80, 80)}
+
+
+def _taj_tick(p, arena, dt):
+    if p.ult_data["phase"] == "aim":
+        p.ult_data["aim_angle"] = p.angle
+        # Preview line
+        if random.random() < 0.1:
+            arena.vfx.append({
+                "type": "aim_line",
+                "x": p.x, "y": p.y,
+                "angle": p.angle,
+                "life": 0.1, "max_life": 0.1,
+                "color": (255, 80, 80),
+            })
+        p.ult_timer -= dt
+        if p.ult_timer <= 0:
+            _taj_fire_reel(p, arena)
+            p.ult_data["phase"] = "scrolling"
+            p.ult_timer = 2.2
+    elif p.ult_data["phase"] == "scrolling":
+        p.ult_timer -= dt
+        reel = None
+        for r in arena.reels:
+            if r.get("owner") == p.pid and not r.get("finished", False):
+                reel = r
+                break
+        if reel:
+            reel["progress"] += reel["speed"] * dt
+            _taj_check_reel(p, arena, reel)
+            # Motion blur particles
+            if random.random() < 0.4:
+                arena.particles.append({
+                    "x": reel["cx"] + random.uniform(-40, 40),
+                    "y": reel["cy"] + random.uniform(-200, 200),
+                    "vx": -math.cos(reel["angle"]) * random.uniform(50, 150),
+                    "vy": -math.sin(reel["angle"]) * random.uniform(50, 150),
+                    "life": random.uniform(0.1, 0.3),
+                    "max_life": 0.3,
+                    "color": (255, 120, 120),
+                    "size": random.randint(2, 5),
+                })
+            if reel["progress"] >= 1.2 or p.ult_timer <= 0:
+                reel["finished"] = True  # Mark for cleanup
+                p.ult_active = False
+                p.charge = 0.0
+                p.ult_data = {}
+        else:
+            p.ult_active = False
+            p.charge = 0.0
+            p.ult_data = {}
+
+
+def _taj_fire_reel(p, arena):
+    from core.sounds import play_ability
+    angle = p.ult_data["aim_angle"]
+    reel_idx = _next_doomscroll_index()
+    reel = {
+        "owner": p.pid,
+        "angle": angle,
+        "progress": 0.0,
+        "speed": 0.5,
+        "width": 120,
+        "ox": p.x, "oy": p.y,  # Origin (where it was fired from)
+        "cx": p.x, "cy": p.y,
+        "finished": False,
+        "hit_pids": [],
+        "reel_idx": reel_idx,
+    }
+    play_ability("doomscroll", reel_idx)
+    arena.reels.append(reel)
+    arena.vfx.append({
+        "type": "burst",
+        "x": p.x, "y": p.y,
+        "color": (255, 80, 80),
+        "life": 0.4, "max_life": 0.4,
+        "radius": 70,
+    })
+
+
+def _taj_check_reel(p, arena, reel):
+    max_dist = max(SCREEN_W, SCREEN_H) * 1.5
+    center_dist = reel["progress"] * max_dist
+    # Use ORIGIN position, not player's current position
+    reel["cx"] = reel["ox"] + math.cos(reel["angle"]) * center_dist
+    reel["cy"] = reel["oy"] + math.sin(reel["angle"]) * center_dist
+
+    perp = reel["angle"] + math.pi / 2
+    half_w = reel["width"] / 2
+    for target in arena.players.values():
+        if target.pid == p.pid or not target.alive:
+            continue
+        if target.pid in reel.get("hit_pids", []):
+            continue
+        dx = target.x - reel["cx"]
+        dy = target.y - reel["cy"]
+        dot = dx * math.cos(perp) + dy * math.sin(perp)
+        if abs(dot) < half_w + PLAYER_SIZE / 2:
+            damage = 60
+            target.hp -= damage
+            reel["hit_pids"].append(target.pid)
+            # Knockback away from the reel center line
+            kb_dir = 1 if dot >= 0 else -1
+            target.kb_x = math.cos(perp) * kb_dir * 280
+            target.kb_y = math.sin(perp) * kb_dir * 280
+            arena.hits.append({"v": target.pid, "d": damage, "x": target.x, "y": target.y})
+            if target.hp <= 0:
+                target.alive = False
+                killer = arena.players.get(p.pid)
+                arena.mode.on_kill(killer, target, arena)
+                if arena.mode.on_death(target, arena):
+                    target.respawn_timer = arena.RESPAWN_TIME
+                else:
+                    target.respawn_timer = 999999
+            # Hit effect
+            for _ in range(10):
+                arena.particles.append({
+                    "x": target.x, "y": target.y,
+                    "vx": random.uniform(-100, 100),
+                    "vy": random.uniform(-100, 100),
+                    "life": random.uniform(0.3, 0.6),
+                    "max_life": 0.6,
+                    "color": (255, 80, 80),
+                    "size": random.randint(3, 6),
+                })
+
+
+def cleanup_reels(arena):
+    arena.reels = [r for r in arena.reels if not r.get("finished", False) and r.get("progress", 0) < 1.2]
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+
+ABILITIES: Dict[str, Ability] = {
+    "reverse_shell": Ability("Reverse Shell", on_activate=_sonny_activate),
+    "directors_cut": Ability("Director's Cut", on_activate=_jacob_activate, on_tick=_jacob_tick, on_end=_jacob_end),
+    "open_bar": Ability("Open Bar", on_activate=_finn_activate, on_tick=_finn_tick),
+    "chi_blast": Ability("Chi Blast", on_activate=_isaak_activate, on_tick=_isaak_tick),
+    "truth_nuke": Ability("Truth Nuke", on_activate=_bailey_activate, on_tick=_bailey_tick),
+    "doomscroll": Ability("Doomscroll", on_activate=_taj_activate, on_tick=_taj_tick),
+}
