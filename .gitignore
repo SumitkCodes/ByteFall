@@ -26,3 +26,6 @@ Thumbs.db
 
 # Game runtime (don't commit compiled exe)
 LANArena.exe
+
+# Player preference
+.username

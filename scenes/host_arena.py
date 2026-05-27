@@ -106,11 +106,13 @@ class HostArena:
             if t == "join":
                 pid = self.net.add_client(addr)
                 char_id = msg.get("ch", "mate" + str(pid))
+                name = msg.get("n", "Player")
                 from core.characters import get_character
                 char = get_character(char_id)
                 sx, sy = self.map.spawns[pid % len(self.map.spawns)]
                 self.players[pid] = Player(pid, sx, sy, char.color, char_id)
                 self.players[pid].ability_id = char.ability_id
+                self.players[pid].name = name
                 self.players[pid].spawn_timer = 2.0
                 if os.environ.get("LANARENA_TEST"):
                     self.players[pid].charge = 100.0
@@ -120,7 +122,7 @@ class HostArena:
                 # Notify everyone that a player joined
                 self.vfx.append({
                     "type": "join_popup",
-                    "name": char.name,
+                    "name": name,
                     "color": char.color,
                     "life": 2.0, "max_life": 2.0,
                 })
@@ -169,27 +171,14 @@ class HostArena:
 
         if p.ult_active:
             if p.ability_id == "directors_cut":
-                pierce_walls = True
                 data = p.ult_data
-                if data.get("shots", 0) >= data.get("max_shots", 4):
+                if data.get("shots", 0) >= data.get("max_shots", 5):
                     return
                 data["shots"] = data.get("shots", 0) + 1
-                # Jacob's marked target logic applied on hit
+                # Bullets will be marked with bounce after creation
             elif p.ability_id == "open_bar":
-                cooldown_mult = 0.6
-                actual_angle += random.uniform(-0.17, 0.17)
-                # Confetti spray particles
-                for _ in range(4):
-                    self.particles.append({
-                        "x": p.x + math.cos(actual_angle) * 22,
-                        "y": p.y + math.sin(actual_angle) * 22,
-                        "vx": math.cos(actual_angle + random.uniform(-0.5, 0.5)) * random.uniform(80, 200),
-                        "vy": math.sin(actual_angle + random.uniform(-0.5, 0.5)) * random.uniform(80, 200),
-                        "life": random.uniform(0.2, 0.5),
-                        "max_life": 0.5,
-                        "color": random.choice([(255, 200, 80), (255, 150, 50), (255, 220, 100)]),
-                        "size": random.randint(2, 4),
-                    })
+                # No gun modifiers during boat ram
+                pass
             elif p.ability_id == "truth_nuke":
                 # No gun modifiers during bomb aim/flight
                 pass
@@ -199,6 +188,10 @@ class HostArena:
             b.damage *= extra_damage
             b.pierce_walls = pierce_walls
             b.pierce_players = pierce_players
+            # Jacob: bouncing popcorn bullets
+            if p.ult_active and p.ability_id == "directors_cut":
+                b.max_bounces = 2
+                b.trail = True
             self.next_bid += 1
             bx = p.x + math.cos(actual_angle) * 22
             by = p.y + math.sin(actual_angle) * 22
@@ -214,6 +207,9 @@ class HostArena:
                 b.damage *= extra_damage
                 b.pierce_walls = pierce_walls
                 b.pierce_players = pierce_players
+                if p.ult_active and p.ability_id == "directors_cut":
+                    b.max_bounces = 2
+                    b.trail = True
                 self.next_bid += 1
                 bx = p.x + math.cos(off) * 22
                 by = p.y + math.sin(off) * 22
@@ -291,11 +287,6 @@ class HostArena:
                 ability = ABILITIES.get(p.ability_id)
                 if ability and ability.on_tick:
                     ability.on_tick(p, self, dt)
-                # Auto-end if timer hits 0 and ability doesn't manage its own end
-                if p.ult_timer > 0:
-                    p.ult_timer -= dt
-                    if p.ult_timer <= 0 and ability and ability.on_end:
-                        ability.on_end(p, self)
 
             # Decay debuffs
             if p.invert_timer > 0:
@@ -336,10 +327,8 @@ class HostArena:
             if p.ult_active:
                 if p.ability_id == "truth_nuke" and p.ult_data.get("phase") == "aim":
                     block_move = True
-                elif p.ability_id == "open_bar":
-                    if p.ult_data.get("phase") == "hangover":
-                        speed_mult = 0.5
-                        block_move = True
+                elif p.ability_id == "open_bar" and p.ult_data.get("phase") == "boating":
+                    speed_mult = 1.8
                 elif p.ability_id == "chi_blast" and p.ult_data.get("phase") == "windup":
                     block_move = True
                 elif p.ability_id == "directors_cut":
@@ -358,7 +347,7 @@ class HostArena:
 
             # Shooting
             can_fire = p.cooldown <= 0
-            if p.ult_active and p.ability_id == "open_bar" and p.ult_data.get("phase") == "hangover":
+            if p.ult_active and p.ability_id == "open_bar" and p.ult_data.get("phase") == "boating":
                 can_fire = False
             if p.ult_active and p.ability_id == "chi_blast" and p.ult_data.get("phase") == "windup":
                 can_fire = False
@@ -409,9 +398,40 @@ class HostArena:
                 continue
 
             br = pygame.Rect(b.x - 3, b.y - 3, 6, 6)
-            wall_hit = any(br.colliderect(w) for w in self.walls)
-            if wall_hit and not getattr(b, "pierce_walls", False):
-                continue
+
+            # Handle bouncing bullets (Jacob's Director's Cut popcorn)
+            bounced = False
+            if getattr(b, "max_bounces", 0) > 0 and getattr(b, "bounces", 0) < b.max_bounces:
+                for w in self.walls:
+                    if br.colliderect(w):
+                        overlap_left = br.right - w.left
+                        overlap_right = w.right - br.left
+                        overlap_top = br.bottom - w.top
+                        overlap_bottom = w.bottom - br.top
+                        overlap_x = min(overlap_left, overlap_right)
+                        overlap_y = min(overlap_top, overlap_bottom)
+
+                        if overlap_x <= overlap_y:
+                            b.vx = -b.vx
+                            if br.centerx < w.centerx:
+                                b.x -= overlap_left
+                            else:
+                                b.x += overlap_right
+                        else:
+                            b.vy = -b.vy
+                            if br.centery < w.centery:
+                                b.y -= overlap_top
+                            else:
+                                b.y += overlap_bottom
+
+                        b.bounces += 1
+                        bounced = True
+                        break
+
+            if not bounced:
+                wall_hit = any(br.colliderect(w) for w in self.walls)
+                if wall_hit and not getattr(b, "pierce_walls", False):
+                    continue
 
             hit_players = []
             for pid, p in self.players.items():
@@ -435,8 +455,6 @@ class HostArena:
 
                 # Damage calculation
                 damage = b.damage
-                if p.ult_active and p.ability_id == "open_bar" and p.ult_data.get("phase") == "buff":
-                    damage *= 0.6
 
                 p.hp -= damage
                 self.hits.append({"v": p.pid, "d": int(damage), "x": b.x, "y": b.y})

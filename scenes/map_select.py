@@ -98,10 +98,11 @@ def _draw_map_preview(screen, rect, walls, spawns, selected=False, hover=False):
 # Map Select Scene
 # ---------------------------------------------------------------------------
 class MapSelectScene:
-    def __init__(self, screen, clock, char_id: str = "sonny"):
+    def __init__(self, screen, clock, char_id: str = "sonny", username: str = "Player"):
         self.screen = screen
         self.clock = clock
         self.char_id = char_id
+        self.username = username
         self.running = True
 
         self.font_large = pygame.font.Font(None, 72)
@@ -139,7 +140,7 @@ class MapSelectScene:
                     self.selected = card["id"]
                     self.running = False
                     from scenes.lobby import HostLobby
-                    self.next_scene = HostLobby(self.screen, self.clock, self.selected, self.char_id)
+                    self.next_scene = HostLobby(self.screen, self.clock, self.selected, self.char_id, self.username)
                     return
             if self.back_btn.collidepoint(mx, my):
                 self.running = False

@@ -7,6 +7,25 @@ from core.display import handle_display_event
 from net.discovery import DiscoveryListener
 from core.characters import character_list
 from render import _get_head
+import os
+
+
+# ---------------------------------------------------------------------------
+# Username persistence
+# ---------------------------------------------------------------------------
+_USERNAME_FILE = ".username"
+
+
+def _load_username() -> str:
+    if os.path.exists(_USERNAME_FILE):
+        with open(_USERNAME_FILE, "r", encoding="utf-8") as f:
+            return f.read().strip() or "Player"
+    return "Player"
+
+
+def _save_username(name: str):
+    with open(_USERNAME_FILE, "w", encoding="utf-8") as f:
+        f.write(name.strip())
 
 
 # ---------------------------------------------------------------------------
@@ -90,7 +109,7 @@ def _draw_glow_button(screen, rect, text, font, base_color, glow_color, hover=Fa
     screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
 
 
-def _draw_input_field(screen, rect, text, font, active=False, placeholder=""):
+def _draw_input_field(screen, rect, text, font, active=False, placeholder="", cursor_visible=False):
     bg = (30, 30, 42)
     pygame.draw.rect(screen, bg, rect, border_radius=8)
 
@@ -109,7 +128,15 @@ def _draw_input_field(screen, rect, text, font, active=False, placeholder=""):
     col = (255, 255, 255) if text else (100, 100, 115)
     display = text if text else placeholder
     txt = font.render(display, True, col)
-    screen.blit(txt, (rect.x + 14, rect.centery - txt.get_height() // 2))
+    text_x = rect.x + 14
+    text_y = rect.centery - txt.get_height() // 2
+    screen.blit(txt, (text_x, text_y))
+
+    if active and cursor_visible:
+        cursor_x = text_x + txt.get_width() + 1
+        cursor_y1 = text_y + 2
+        cursor_y2 = text_y + txt.get_height() - 2
+        pygame.draw.line(screen, (255, 255, 255), (cursor_x, cursor_y1), (cursor_x, cursor_y2), 2)
 
 
 
@@ -149,6 +176,11 @@ class MenuScene:
         self.heads = self._build_heads(chars)
         self.grid_offset = 0.0
 
+        # Username
+        self.username = _load_username()
+        self.username_box = pygame.Rect(0, 0, 280, 44)
+        self.username_active = False
+
         # Layout rects
         self.host_btn = pygame.Rect(0, 0, 240, 64)
         self.join_btn = pygame.Rect(0, 0, 240, 64)
@@ -186,9 +218,10 @@ class MenuScene:
     def _enter_join(self, host_ip: str):
         if not host_ip:
             return
+        _save_username(self.username)
         self.running = False
         from scenes.char_select import CharSelectScene
-        self.next_scene = CharSelectScene(self.screen, self.clock, is_host=False, host_ip=host_ip)
+        self.next_scene = CharSelectScene(self.screen, self.clock, is_host=False, host_ip=host_ip, username=self.username)
 
     def _open_browser(self):
         self.show_browser = True
@@ -221,29 +254,41 @@ class MenuScene:
                     self._enter_join(self.manual_ip.strip())
                 return
 
+            self.username_active = self.username_box.collidepoint(mx, my)
             if self.host_btn.collidepoint(mx, my):
+                _save_username(self.username)
                 self.running = False
                 from scenes.char_select import CharSelectScene
-                self.next_scene = CharSelectScene(self.screen, self.clock, is_host=True)
+                self.next_scene = CharSelectScene(self.screen, self.clock, is_host=True, username=self.username)
             elif self.join_btn.collidepoint(mx, my):
                 self._open_browser()
 
-        elif event.type == pygame.KEYDOWN and self.manual_active:
-            if event.key == pygame.K_BACKSPACE:
-                self.manual_ip = self.manual_ip[:-1]
-            elif event.key == pygame.K_RETURN and self.manual_ip.strip():
-                self._enter_join(self.manual_ip.strip())
-            else:
-                if len(self.manual_ip) < 15 and event.unicode.isprintable():
-                    self.manual_ip += event.unicode
+        elif event.type == pygame.KEYDOWN:
+            if self.username_active:
+                if event.key == pygame.K_BACKSPACE:
+                    self.username = self.username[:-1]
+                elif event.key == pygame.K_RETURN:
+                    self.username_active = False
+                else:
+                    if len(self.username) < 14 and event.unicode.isprintable():
+                        self.username += event.unicode
+            elif self.manual_active:
+                if event.key == pygame.K_BACKSPACE:
+                    self.manual_ip = self.manual_ip[:-1]
+                elif event.key == pygame.K_RETURN and self.manual_ip.strip():
+                    self._enter_join(self.manual_ip.strip())
+                else:
+                    if len(self.manual_ip) < 15 and event.unicode.isprintable():
+                        self.manual_ip += event.unicode
 
     # ------------------------------------------------------------------
     # Draw — Main Menu
     # ------------------------------------------------------------------
     def _layout_main(self, w, h):
         cx = w // 2
-        self.host_btn.center = (cx - 140, h // 2 + 10)
-        self.join_btn.center = (cx + 140, h // 2 + 10)
+        self.username_box.center = (cx, h // 2 - 20)
+        self.host_btn.center = (cx - 140, h // 2 + 70)
+        self.join_btn.center = (cx + 140, h // 2 + 70)
 
     def _draw_main(self):
         w, h = self.screen.get_size()
@@ -265,7 +310,7 @@ class MenuScene:
         title_text = "LAN ARENA"
         title_surf = self.title_font.render(title_text, True, (255, 255, 255))
         tx = w // 2 - title_surf.get_width() // 2
-        ty = h // 2 - 150
+        ty = h // 2 - 190
         for r in range(8, 0, -2):
             alpha = max(10, int(80 - r * 8))
             shadow = self.title_font.render(title_text, True, (0, 200, 230))
@@ -275,7 +320,15 @@ class MenuScene:
 
         # Tagline
         tag = self.tag_font.render("Shoot your mates. No internet required.", True, (140, 140, 155))
-        self.screen.blit(tag, (w // 2 - tag.get_width() // 2, ty + title_surf.get_height() + 10))
+        self.screen.blit(tag, (w // 2 - tag.get_width() // 2, ty + title_surf.get_height() + 18))
+
+        # Username field
+        label = self.small_font.render("Your Name:", True, (140, 140, 155))
+        self.screen.blit(label, (self.username_box.x, self.username_box.y - 22))
+        cursor_vis = (pygame.time.get_ticks() // 530) % 2 == 0
+        _draw_input_field(self.screen, self.username_box, self.username, self.small_font,
+                         active=self.username_active, placeholder="Enter your name...",
+                         cursor_visible=cursor_vis)
 
         # Buttons
         h_hover = self.host_btn.collidepoint(mx, my)
@@ -355,8 +408,10 @@ class MenuScene:
         self.screen.blit(manual, (w // 2 - manual.get_width() // 2, sep_y))
 
         self.manual_ip_box.center = (w // 2 - 60, sep_y + 40)
+        cursor_vis = (pygame.time.get_ticks() // 530) % 2 == 0
         _draw_input_field(self.screen, self.manual_ip_box, self.manual_ip, self.small_font,
-                         active=self.manual_active, placeholder="192.168.x.x")
+                         active=self.manual_active, placeholder="192.168.x.x",
+                         cursor_visible=cursor_vis)
 
         self.manual_join_btn.center = (w // 2 + 100, sep_y + 40)
         j_hover = self.manual_join_btn.collidepoint(mx, my)

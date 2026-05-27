@@ -21,13 +21,13 @@ CHARACTERS: Dict[str, Character] = {
     "bailey": Character("bailey", "Bailey", (255, 0, 128),   "heads/bailey.png", "BL", "truth_nuke",
                          "Truth Nuke", "Launch an arcing bomb explosion"),
     "jacob":  Character("jacob",  "Jacob",  (50, 255, 50),   "heads/jacob.png",  "JC", "directors_cut",
-                         "Director's Cut", "Slow time + wall-piercing shots"),
+                         "Director's Cut", "B&W film overlay + bouncing popcorn bullets"),
     "isaak":  Character("isaak",  "Isaak",  (255, 200, 0),   "heads/isaak.png",  "IS", "chi_blast",
                          "Chi Blast", "Charge a piercing 75-dmg beam"),
     "taj":    Character("taj",    "Taj",    (255, 80, 80),    "heads/taj.png",    "TJ", "doomscroll",
                          "Doomscroll", "Draw a line. Reel instakills."),
     "finn":   Character("finn",   "Finn",   (180, 100, 255), "heads/finn.png",   "FN", "open_bar",
-                         "Open Bar", "Fire fast, take less dmg, then hangover"),
+                         "Cheeky Dinghy", "Summon a speedboat — ram enemies for big knockback"),
 }
 
 

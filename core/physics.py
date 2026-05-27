@@ -3,17 +3,37 @@ from config import SCREEN_W, SCREEN_H
 
 
 def resolve_walls(x: float, y: float, size: int, walls: list) -> tuple[float, float]:
-    """Push a square out of any overlapping walls (axis-aligned), then clamp to screen."""
+    """Push a square out of any overlapping walls (axis-aligned), then clamp to screen.
+
+    Uses minimum penetration depth: resolves along the axis with the smallest overlap,
+    which prevents sliding along a wall from teleporting the player to the far edge.
+    """
     r = size // 2
     rect = pygame.Rect(x - r, y - r, size, size)
     for w in walls:
         if rect.colliderect(w):
-            dx = rect.centerx - w.centerx
-            dy = rect.centery - w.centery
-            if abs(dx) > abs(dy):
-                x = (w.right + r) if dx > 0 else (w.left - r)
+            # Overlap amounts on each axis
+            overlap_left = rect.right - w.left
+            overlap_right = w.right - rect.left
+            overlap_top = rect.bottom - w.top
+            overlap_bottom = w.bottom - rect.top
+
+            overlap_x = min(overlap_left, overlap_right)
+            overlap_y = min(overlap_top, overlap_bottom)
+
+            if overlap_x <= overlap_y:
+                # Resolve horizontally — push out of the side we overlap least
+                if rect.centerx < w.centerx:
+                    x -= overlap_x
+                else:
+                    x += overlap_x
             else:
-                y = (w.bottom + r) if dy > 0 else (w.top - r)
+                # Resolve vertically
+                if rect.centery < w.centery:
+                    y -= overlap_y
+                else:
+                    y += overlap_y
+
             rect = pygame.Rect(x - r, y - r, size, size)
     # Hard clamp so players never walk off screen
     x = max(r, min(SCREEN_W - r, x))

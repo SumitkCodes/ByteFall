@@ -17,6 +17,7 @@ class Player:
         "ability_id",
         "ult_sprite",  # for Isaak meditation swap
         "spawn_timer",  # spawn protection timer
+        "name",
     )
 
     def __init__(self, pid: int, x: float, y: float, color: tuple, char_id: str = "mate1"):
@@ -48,6 +49,7 @@ class Player:
         self.ability_id = ""
         self.ult_sprite = False
         self.spawn_timer = 0.0
+        self.name = "Player"
 
     def rect(self) -> pygame.Rect:
         r = PLAYER_SIZE // 2
@@ -77,6 +79,7 @@ class Player:
             "ab": self.ability_id,
             "us": self.ult_sprite,
             "sp": round(self.spawn_timer, 2),
+            "n": self.name,
         }
 
     @classmethod
@@ -107,6 +110,7 @@ class Player:
         p.ability_id = data.get("ab", "")
         p.ult_sprite = data.get("us", False)
         p.spawn_timer = data.get("sp", 0.0)
+        p.name = data.get("n", "Player")
         return p
 
 
@@ -117,6 +121,7 @@ class Bullet:
         "bid", "x", "y", "vx", "vy", "owner",
         "damage", "life", "radius", "color", "pierce",
         "pierce_walls", "pierce_players",
+        "max_bounces", "bounces", "trail",
     )
 
     def __init__(self, bid: int, x: float, y: float, angle: float, owner: int, weapon):
@@ -131,6 +136,9 @@ class Bullet:
         self.pierce = weapon.pierce
         self.pierce_walls = False
         self.pierce_players = False
+        self.max_bounces = 0
+        self.bounces = 0
+        self.trail = False
         speed = weapon.bullet_speed
         self.vx = math.cos(angle) * speed
         self.vy = math.sin(angle) * speed
@@ -145,8 +153,12 @@ class Bullet:
             "bid": self.bid,
             "x": self.x,
             "y": self.y,
+            "vx": self.vx,
+            "vy": self.vy,
             "c": list(self.color),
             "r": self.radius,
+            "max_bounces": getattr(self, "max_bounces", 0),
+            "bounces": getattr(self, "bounces", 0),
         }
 
     @classmethod
@@ -155,6 +167,10 @@ class Bullet:
         b.bid = data["bid"]
         b.x = data["x"]
         b.y = data["y"]
+        b.vx = data.get("vx", 0)
+        b.vy = data.get("vy", 0)
         b.color = tuple(data.get("c", (255, 255, 50)))
         b.radius = data.get("r", 4)
+        b.max_bounces = data.get("max_bounces", 0)
+        b.bounces = data.get("bounces", 0)
         return b

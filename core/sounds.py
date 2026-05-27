@@ -11,9 +11,9 @@ def _load(name: str):
     if name in _sounds:
         return _sounds[name]
     path = asset_path(name)
-    # Try WAV first, then OGG
+    # Try WAV first, then OGG, then MP3
     base, _ = os.path.splitext(path)
-    for ext in [".wav", ".ogg"]:
+    for ext in [".wav", ".ogg", ".mp3"]:
         try_path = base + ext
         if os.path.exists(try_path):
             try:
@@ -23,7 +23,7 @@ def _load(name: str):
             except Exception as e:
                 print(f"[SOUND] Failed to load {try_path}: {e}")
                 continue
-    print(f"[SOUND] Not found: {path} (.wav or .ogg)")
+    print(f"[SOUND] Not found: {path} (.wav, .ogg, or .mp3)")
     _sounds[name] = None
     return None
 
@@ -61,3 +61,8 @@ def play_ability(ability_id: str, index: int = 0):
         if ability_id == "doomscroll":
             name = f"reels/doomscroll_{index}"
         play(name, vol)
+
+
+def play_truth_nuke(volume: float = 0.9):
+    """Play the deltarune explosion sound for Bailey's Truth Nuke."""
+    play("truth_nuke", volume)

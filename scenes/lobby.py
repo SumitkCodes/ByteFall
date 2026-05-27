@@ -55,19 +55,20 @@ def _draw_glow_button(screen, rect, text, font, base_color, glow_color, hover=Fa
 # Host Lobby
 # ---------------------------------------------------------------------------
 class HostLobby:
-    def __init__(self, screen, clock, map_id: str, char_id: str):
+    def __init__(self, screen, clock, map_id: str, char_id: str, username: str = "Player"):
         self.screen = screen
         self.clock = clock
         self.running = True
         self.map_id = map_id
         self.map = get_map(map_id)
         self.char_id = char_id
+        self.username = username
 
         char = get_character(char_id)
 
         self.net = HostNet()
         self.players = {
-            0: {"pid": 0, "char_id": char_id, "name": char.name,
+            0: {"pid": 0, "char_id": char_id, "name": username,
                 "color": char.color, "ready": True}
         }
         self.ready = {0: True}
@@ -95,9 +96,10 @@ class HostLobby:
             if t == "join":
                 pid = self.net.add_client(addr)
                 char_id = msg.get("ch", "sonny")
+                name = msg.get("n", "Player")
                 ch = get_character(char_id)
                 self.players[pid] = {
-                    "pid": pid, "char_id": char_id, "name": ch.name,
+                    "pid": pid, "char_id": char_id, "name": name,
                     "color": ch.color, "ready": False
                 }
                 self.ready[pid] = False
@@ -137,6 +139,7 @@ class HostLobby:
             ch = get_character(lp["char_id"])
             sx, sy = self.map.spawns[pid % len(self.map.spawns)]
             game_players[pid] = Player(pid, sx, sy, ch.color, lp["char_id"])
+            game_players[pid].name = lp.get("name", "Player")
 
         self.net.broadcast({"t": "start"})
         self.running = False
@@ -309,16 +312,17 @@ class HostLobby:
 # Client Lobby
 # ---------------------------------------------------------------------------
 class ClientLobby:
-    def __init__(self, screen, clock, host_ip: str, char_id: str):
+    def __init__(self, screen, clock, host_ip: str, char_id: str, username: str = "Player"):
         self.screen = screen
         self.clock = clock
         self.running = True
         self.host_ip = host_ip
         self.char_id = char_id
+        self.username = username
         self.my_pid = None
 
         self.net = ClientNet(host_ip)
-        self.net.join(char_id)
+        self.net.join(char_id, username)
 
         self.lobby_data = None
         self.ready = False

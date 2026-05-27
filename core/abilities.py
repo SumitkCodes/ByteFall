@@ -33,7 +33,7 @@ def _sonny_activate(p, arena):
 
     if nearest and nearest_dist < 600:
         nearest.inverted = True
-        nearest.invert_timer = 2.5
+        nearest.invert_timer = 4.0
         # Cinematic: circuit line + glitch particles
         arena.vfx.append({
             "type": "circuit",
@@ -82,16 +82,18 @@ def _sonny_activate(p, arena):
 
 def _jacob_activate(p, arena):
     p.ult_active = True
-    p.ult_timer = 3.0
-    p.ult_data = {"shots": 0, "max_shots": 5, "phase": "active"}
-    arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 3.0}
+    p.ult_timer = 30.0
+    p.ult_data = {"shots": 0, "max_shots": 10, "phase": "active"}
+    arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 30.0}
     arena.ability_popup = {"name": "Jacob - Director's Cut", "life": 1.5, "color": (255, 140, 0)}
 
 
 def _jacob_tick(p, arena, dt):
     if p.ult_data.get("phase") == "active":
         p.ult_timer -= dt
-        if p.ult_timer <= 0:
+        shots = p.ult_data.get("shots", 0)
+        max_shots = p.ult_data.get("max_shots", 10)
+        if shots >= max_shots or p.ult_timer <= 0:
             _jacob_end(p, arena)
 
 
@@ -110,52 +112,108 @@ def _jacob_end(p, arena):
 
 
 # ---------------------------------------------------------------------------
-# Finn - Open Bar (liquid courage + spill trail)
+# Finn - Cheeky Dinghy (inflatable boat ram)
 # ---------------------------------------------------------------------------
 
 def _finn_activate(p, arena):
     p.ult_active = True
-    p.ult_timer = 3.0
-    p.ult_data = {"phase": "buff"}
-    arena.ability_popup = {"name": "Finn - Open Bar", "life": 1.5, "color": (255, 200, 80)}
-    # Initial burst
+    p.ult_timer = 4.0
+    p.ult_data = {"phase": "boating", "hit_ids": []}
+    arena.ability_popup = {"name": "Finn - Cheeky Dinghy", "life": 1.5, "color": (0, 180, 255)}
+    # Splash burst on summon
     arena.vfx.append({
         "type": "burst",
         "x": p.x, "y": p.y,
-        "color": (255, 200, 80),
-        "life": 0.5, "max_life": 0.5,
-        "radius": 60,
+        "color": (0, 180, 255),
+        "life": 0.4, "max_life": 0.4,
+        "radius": 55,
     })
+    for _ in range(15):
+        arena.particles.append({
+            "x": p.x, "y": p.y,
+            "vx": random.uniform(-120, 120),
+            "vy": random.uniform(-120, 120),
+            "life": random.uniform(0.2, 0.5),
+            "max_life": 0.5,
+            "color": (200, 240, 255),
+            "size": random.randint(3, 6),
+        })
 
 
 def _finn_tick(p, arena, dt):
-    if p.ult_data["phase"] == "buff":
-        # Spill trail every frame
-        if random.random() < 0.3:
-            arena.ground_decals.append({
-                "x": p.x + random.uniform(-10, 10),
-                "y": p.y + random.uniform(-10, 10),
-                "radius": random.uniform(8, 16),
-                "color": (255, 200, 80),
-                "life": 1.5, "max_life": 1.5,
-            })
-        p.ult_timer -= dt
-        if p.ult_timer <= 0:
-            p.ult_data["phase"] = "hangover"
-            p.ult_timer = 1.0
-            arena.vfx.append({
-                "type": "burst",
-                "x": p.x, "y": p.y,
-                "color": (100, 80, 40),
-                "life": 0.3, "max_life": 0.3,
-                "radius": 30,
-            })
-    elif p.ult_data["phase"] == "hangover":
+    if p.ult_data.get("phase") == "boating":
+        # Wake foam particles behind the boat
+        wake_x = p.x - math.cos(p.angle) * 22 + random.uniform(-12, 12)
+        wake_y = p.y - math.sin(p.angle) * 22 + random.uniform(-12, 12)
+        arena.particles.append({
+            "x": wake_x, "y": wake_y,
+            "vx": random.uniform(-15, 15),
+            "vy": random.uniform(-15, 15),
+            "life": random.uniform(0.3, 0.7),
+            "max_life": 0.7,
+            "color": random.choice([(220, 240, 255), (180, 220, 245), (200, 230, 250)]),
+            "size": random.randint(3, 7),
+        })
+
+        # Boat ram collision
+        boat_r = PLAYER_SIZE * 1.25
+        hit_ids = p.ult_data.setdefault("hit_ids", [])
+        for target in arena.players.values():
+            if target.pid == p.pid or not target.alive:
+                continue
+            if target.pid in hit_ids:
+                continue
+            dist = math.hypot(target.x - p.x, target.y - p.y)
+            if dist < boat_r + PLAYER_SIZE // 2:
+                # Ram damage + heavy knockback
+                target.hp -= 35
+                if dist > 0:
+                    target.kb_x = ((target.x - p.x) / dist) * 380
+                    target.kb_y = ((target.y - p.y) / dist) * 380
+                arena.hits.append({"v": target.pid, "d": 35, "x": target.x, "y": target.y})
+                hit_ids.append(target.pid)
+
+                # Big splash VFX
+                arena.vfx.append({
+                    "type": "burst",
+                    "x": target.x, "y": target.y,
+                    "color": (200, 230, 255),
+                    "life": 0.35, "max_life": 0.35,
+                    "radius": 45,
+                })
+                for _ in range(10):
+                    arena.particles.append({
+                        "x": target.x, "y": target.y,
+                        "vx": random.uniform(-150, 150),
+                        "vy": random.uniform(-150, 150),
+                        "life": random.uniform(0.2, 0.5),
+                        "max_life": 0.5,
+                        "color": (220, 240, 255),
+                        "size": random.randint(3, 6),
+                    })
+
+                if target.hp <= 0:
+                    target.alive = False
+                    killer = arena.players.get(p.pid)
+                    arena.mode.on_kill(killer, target, arena)
+                    if arena.mode.on_death(target, arena):
+                        target.respawn_timer = RESPAWN_TIME
+                    else:
+                        target.respawn_timer = 999999
+
         p.ult_timer -= dt
         if p.ult_timer <= 0:
             p.ult_active = False
             p.charge = 0.0
             p.ult_data = {}
+            # Deflate pop
+            arena.vfx.append({
+                "type": "burst",
+                "x": p.x, "y": p.y,
+                "color": (0, 140, 200),
+                "life": 0.25, "max_life": 0.25,
+                "radius": 35,
+            })
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +357,17 @@ def _bailey_activate(p, arena):
 
 def _bailey_tick(p, arena, dt):
     if p.ult_data["phase"] == "aim":
+        # Show target preview while aiming (follows mouse)
+        target_x = p.x + math.cos(p.angle) * 350
+        target_y = p.y + math.sin(p.angle) * 350
+        target_x = max(50, min(SCREEN_W - 50, target_x))
+        target_y = max(50, min(SCREEN_H - 50, target_y))
+        arena.vfx.append({
+            "type": "target_reticle",
+            "x": target_x, "y": target_y,
+            "life": 0.12, "max_life": 0.12,
+            "color": (255, 0, 60),
+        })
         p.ult_timer -= dt
         if p.ult_timer <= 0:
             _bailey_fire_bomb(p, arena)
@@ -357,6 +426,17 @@ def _bailey_fire_bomb(p, arena):
 
 
 def _bailey_explode(p, arena, x, y):
+    from core.sounds import play_truth_nuke
+    play_truth_nuke()
+
+    # Meme text overlay for all players
+    arena.vfx.append({
+        "type": "meme_text",
+        "text": "TRUTH NUKE",
+        "life": 1.8, "max_life": 1.8,
+        "color": (255, 255, 255),
+    })
+
     radius = 150
     damage = 60
     # Damage and knockback

@@ -17,8 +17,8 @@ class ClientNet:
         self.last_state_time = None
         self.last_seq = 0
 
-    def join(self, char_id: str = "sonny"):
-        self.send({"t": "join", "ch": char_id})
+    def join(self, char_id: str = "sonny", name: str = "Player"):
+        self.send({"t": "join", "ch": char_id, "n": name})
 
     def send(self, msg: dict):
         try:

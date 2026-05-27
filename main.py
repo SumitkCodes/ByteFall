@@ -6,6 +6,7 @@ from scenes.menu import MenuScene
 
 def main():
     pygame.init()
+    pygame.key.set_repeat(400, 50)
     try:
         pygame.mixer.init()
     except Exception as e:

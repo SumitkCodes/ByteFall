@@ -46,12 +46,13 @@ def _draw_glow_button(screen, rect, text, font, base_color, glow_color, hover=Fa
 # Character Select Scene
 # ---------------------------------------------------------------------------
 class CharSelectScene:
-    def __init__(self, screen, clock, is_host: bool, host_ip: str = None):
+    def __init__(self, screen, clock, is_host: bool, host_ip: str = None, username: str = "Player"):
         self.screen = screen
         self.clock = clock
         self.running = True
         self.is_host = is_host
         self.host_ip = host_ip
+        self.username = username
 
         self.font_large = pygame.font.Font(None, 72)
         self.font_medium = pygame.font.Font(None, 32)
@@ -194,10 +195,10 @@ class CharSelectScene:
         self.running = False
         if self.is_host:
             from scenes.map_select import MapSelectScene
-            self.next_scene = MapSelectScene(self.screen, self.clock, char_id)
+            self.next_scene = MapSelectScene(self.screen, self.clock, char_id, self.username)
         else:
             from scenes.lobby import ClientLobby
-            self.next_scene = ClientLobby(self.screen, self.clock, self.host_ip, char_id)
+            self.next_scene = ClientLobby(self.screen, self.clock, self.host_ip, char_id, self.username)
 
     def draw(self):
         w, h = self.screen.get_size()

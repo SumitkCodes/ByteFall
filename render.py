@@ -20,6 +20,8 @@ _glock_orig = None
 _glock_cache = {}
 _head_cache = {}  # (char_id, size) -> surface
 _ult_head_cache = {}  # (char_id, size) -> surface for ult sprites
+_popcorn_orig = None
+_popcorn_cache = {}  # size -> surface
 
 
 def _load_glock():
@@ -98,6 +100,24 @@ def _get_ult_head(char_id: str, size: int = 32):
         return _ult_head_cache[key]
 
 
+def _load_popcorn(size: int = 24):
+    global _popcorn_orig
+    if _popcorn_orig is None:
+        path = asset_path("popcorn.png")
+        if os.path.exists(path):
+            _popcorn_orig = pygame.image.load(path).convert_alpha()
+        else:
+            _popcorn_orig = None
+    if _popcorn_orig is None:
+        return None
+    key = size
+    if key in _popcorn_cache:
+        return _popcorn_cache[key]
+    scaled = pygame.transform.scale(_popcorn_orig, (size, size))
+    _popcorn_cache[key] = scaled
+    return scaled
+
+
 def _fonts():
     global _font_large, _font_medium, _font_small
     if _font_large is None:
@@ -145,6 +165,83 @@ def draw_particles(screen, particles: list):
         screen.blit(surf, (x - size, y - size))
 
 
+def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, max_bounces: int = 2):
+    """Simulate bullet path with bounces for Jacob's aim guide."""
+    speed = 720
+    vx = math.cos(angle) * speed
+    vy = math.sin(angle) * speed
+    cx = px + math.cos(angle) * 22
+    cy = py + math.sin(angle) * 22
+
+    segments = []
+    bounces = 0
+    step = 5.0
+    max_dist = 1500
+    dist = 0
+    prev_x, prev_y = cx, cy
+
+    walls = [pygame.Rect(*r) for r in wall_rects]
+
+    while dist < max_dist and bounces <= max_bounces:
+        cx += (vx / speed) * step
+        cy += (vy / speed) * step
+        dist += step
+
+        br = pygame.Rect(cx - 3, cy - 3, 6, 6)
+        hit = None
+        for w in walls:
+            if br.colliderect(w):
+                hit = w
+                break
+
+        if hit and bounces < max_bounces:
+            ol = br.right - hit.left
+            or_ = hit.right - br.left
+            ot = br.bottom - hit.top
+            ob = hit.bottom - br.top
+            ox = min(ol, or_)
+            oy = min(ot, ob)
+
+            if ox <= oy:
+                vx = -vx
+                if br.centerx < hit.centerx:
+                    cx -= ol
+                else:
+                    cx += or_
+            else:
+                vy = -vy
+                if br.centery < hit.centery:
+                    cy -= ot
+                else:
+                    cy += ob
+
+            segments.append((prev_x, prev_y, cx, cy))
+            prev_x, prev_y = cx, cy
+            bounces += 1
+        elif hit:
+            segments.append((prev_x, prev_y, cx, cy))
+            break
+
+    if not segments or math.hypot(cx - prev_x, cy - prev_y) > 5:
+        segments.append((prev_x, prev_y, cx, cy))
+
+    return segments
+
+
+def _draw_trajectory(screen, px: float, py: float, angle: float, wall_rects: list):
+    segments = _predict_trajectory(px, py, angle, wall_rects)
+    if not segments:
+        return
+
+    surf = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+    for i, (x1, y1, x2, y2) in enumerate(segments):
+        alpha = int(160 - i * 35)
+        pygame.draw.line(surf, (255, 215, 0, alpha), (x1, y1), (x2, y2), 2)
+        if i < len(segments) - 1:
+            pygame.draw.circle(surf, (255, 255, 255, alpha + 50), (int(x2), int(y2)), 4)
+    screen.blit(surf, (0, 0))
+
+
 def draw_bombs(screen, bombs: list):
     for b in bombs:
         x, y = b["x"], b["y"]
@@ -179,8 +276,28 @@ def draw_players(screen, players_state: dict):
 
         draw_y = y + bob_y
 
-        # Base head sprite (normal size — drawn UNDER all HUD)
         is_ult = p.get("us", False)
+        is_boating = p.get("ua", False) and p.get("ab") == "open_bar" and p.get("ud", {}).get("phase") == "boating"
+
+        # Draw inflatable dinghy hull (behind head)
+        if is_boating:
+            bw = PLAYER_SIZE * 2.2
+            bh = PLAYER_SIZE * 1.6
+            dx = int(x - bw // 2)
+            dy_ = int(draw_y - bh // 2)
+            # Main tube
+            pygame.draw.ellipse(screen, (0, 160, 220), (dx, dy_, int(bw), int(bh)))
+            pygame.draw.ellipse(screen, (0, 120, 180), (dx, dy_, int(bw), int(bh)), 3)
+            # Inner floor
+            fw, fh = int(bw * 0.6), int(bh * 0.5)
+            pygame.draw.ellipse(screen, (80, 80, 90), (int(x - fw // 2), int(draw_y + 2), fw, fh))
+            # Highlight stripe
+            hw, hh = int(bw * 0.8), int(bh * 0.3)
+            pygame.draw.ellipse(screen, (120, 220, 255), (int(x - hw // 2), int(draw_y - bh * 0.25), hw, hh))
+            # Outboard motor
+            pygame.draw.rect(screen, (50, 50, 60), (int(x + bw * 0.3), int(draw_y - 6), 12, 14), border_radius=3)
+
+        # Base head sprite (normal size — drawn UNDER all HUD)
         if not is_ult:
             head = _get_head(char_id, PLAYER_SIZE)
             if head:
@@ -196,7 +313,7 @@ def draw_players(screen, players_state: dict):
                     screen.blit(head, head_rect)
                 else:
                     screen.blit(head, head_rect)
-            else:
+            elif not is_boating:
                 pygame.draw.ellipse(screen, color, (x - r, draw_y - r, PLAYER_SIZE, PLAYER_SIZE))
                 char = get_character(char_id)
                 ini = small_font.render(char.initials, True, (255, 255, 255))
@@ -256,8 +373,9 @@ def draw_players(screen, players_state: dict):
         pygame.draw.rect(screen, (200, 0, 0), (x - r, draw_y - r - 10, PLAYER_SIZE, 5))
         pygame.draw.rect(screen, (0, 220, 0), (x - r, draw_y - r - 10, int(PLAYER_SIZE * hp_ratio), 5))
 
-        # Label
-        label = small_font.render(f"P{pid_str}", True, (255, 255, 255))
+        # Label (username)
+        uname = p.get("n", f"P{pid_str}")
+        label = small_font.render(uname, True, (255, 255, 255))
         screen.blit(label, (x - label.get_width() // 2, draw_y - r - 28))
 
         # ULT SPRITE OVERLAY — Isaak meditation (drawn ON TOP of everything)
@@ -276,7 +394,21 @@ def draw_bullets(screen, bullets_state: list):
         bx, by = b["x"], b["y"]
         radius = b.get("r", 4)
         color = tuple(b.get("c", (255, 255, 50)))
-        pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
+
+        # Popcorn kernel visual for Jacob's bouncing bullets
+        if b.get("max_bounces", 0) > 0:
+            size = max(radius * 3, 16)
+            popcorn = _load_popcorn(size)
+            if popcorn:
+                angle = math.degrees(math.atan2(b.get("vy", 0), b.get("vx", 0)))
+                rotated = pygame.transform.rotate(popcorn, -angle)
+                rect = rotated.get_rect(center=(int(bx), int(by)))
+                screen.blit(rotated, rect)
+            else:
+                pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
+        else:
+            pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
+
         # Light trail for Jacob's Director's Cut
         if b.get("trail", False):
             for i in range(1, 4):
@@ -476,6 +608,35 @@ def draw_vfx(screen, vfx_list: list):
             pygame.draw.ellipse(surf, (255, 255, 200, alpha), (max_r * 2 - core_r, max_r * 2 - core_r, core_r * 2, core_r * 2))
             screen.blit(surf, (x - max_r * 2, y - max_r * 2))
 
+        elif vtype == "target_reticle":
+            x, y = v["x"], v["y"]
+            color = v.get("color", (255, 0, 60))
+            pulse = abs(math.sin(pygame.time.get_ticks() / 120))
+            r = int(18 + pulse * 12)
+            alpha = int(140 + pulse * 80)
+            size = r + 20
+            surf = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+            cx, cy = size, size
+            pygame.draw.circle(surf, (*color[:3], alpha), (cx, cy), r, 3)
+            pygame.draw.circle(surf, (*color[:3], alpha), (cx, cy), 5)
+            pygame.draw.line(surf, (*color[:3], alpha), (cx - r - 8, cy), (cx + r + 8, cy), 2)
+            pygame.draw.line(surf, (*color[:3], alpha), (cx, cy - r - 8), (cx, cy + r + 8), 2)
+            screen.blit(surf, (x - size, y - size))
+
+        elif vtype == "meme_text":
+            text = v.get("text", "TRUTH NUKE")
+            color = v.get("color", (255, 255, 255))
+            alpha = int(255 * life_ratio)
+            font = pygame.font.Font(None, 140)
+            txt = font.render(text, True, color)
+            txt.set_alpha(alpha)
+            rect = txt.get_rect(center=(SCREEN_W // 2, SCREEN_H // 2))
+            outline = font.render(text, True, (0, 0, 0))
+            outline.set_alpha(alpha)
+            for ox, oy in [(-4,0),(4,0),(0,-4),(0,4),(-4,-4),(4,4),(-4,4),(4,-4),(-2,0),(2,0),(0,-2),(0,2)]:
+                screen.blit(outline, rect.move(ox, oy))
+            screen.blit(txt, rect)
+
         elif vtype == "aim_line":
             x, y = v["x"], v["y"]
             angle = v["angle"]
@@ -524,13 +685,18 @@ def draw_ability_popup(screen, popup: dict):
                      (SCREEN_W // 2 + line_w // 2, line_y), 3)
 
 
-def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name=""):
-    _, _, small_font = _fonts()
+def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", players_state=None):
+    _, medium, small_font = _fonts()
     hint = small_font.render("WASD move | Mouse aim | Click shoot | E ability | ESC menu", True, (160, 160, 160))
     screen.blit(hint, (12, 12))
     if local_pid is not None:
         col = PLAYER_COLORS[local_pid % len(PLAYER_COLORS)]
-        you = small_font.render(f"You: P{local_pid}", True, col)
+        me_name = f"P{local_pid}"
+        if players_state:
+            me = players_state.get(str(local_pid))
+            if me:
+                me_name = me.get("n", me_name)
+        you = small_font.render(f"You: {me_name}", True, col)
         screen.blit(you, (12, 38))
     if mode_name:
         mn = small_font.render(f"{mode_name}", True, (200, 200, 255))
@@ -544,6 +710,16 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name=""):
     if map_name:
         mn = small_font.render(f"Map: {map_name}", True, (140, 140, 160))
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 720 - 28))
+
+    # Jacob shot counter
+    if local_pid is not None and players_state:
+        me = players_state.get(str(local_pid))
+        if me and me.get("ab") == "directors_cut" and me.get("ua"):
+            shots = me.get("ud", {}).get("shots", 0)
+            max_shots = me.get("ud", {}).get("max_shots", 10)
+            remaining = max(0, max_shots - shots)
+            txt = medium.render(f"POPCORN: {remaining}", True, (255, 215, 0))
+            screen.blit(txt, (SCREEN_W // 2 - txt.get_width() // 2, SCREEN_H - 140))
 
 
 def draw_damage_numbers(screen, numbers: list):
@@ -572,7 +748,7 @@ def draw_scoreboard(screen, players_state: dict, y_start: int = 42):
     _, _, small_font = _fonts()
     items = []
     for pid_str, p in players_state.items():
-        name = f"P{pid_str}"
+        name = p.get("n", f"P{pid_str}")
         score = p.get("sc", 0)
         k = p.get("k", 0)
         d = p.get("d", 0)
@@ -613,6 +789,11 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
     # Ground layer (decals)
     if state.get("ground_decals"):
         draw_ground_decals(world, state["ground_decals"])
+
+    # Trajectory guide for Jacob's bouncing popcorn bullets
+    me = state.get("p", {}).get(str(local_pid)) if state else None
+    if me and me.get("ab") == "directors_cut" and me.get("ua"):
+        _draw_trajectory(world, me["x"], me["y"], me["a"], wall_rects)
 
     # Players
     draw_players(world, state.get("p", {}))
@@ -674,7 +855,7 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
     map_name = state.get("map", {}).get("name", "")
     timer = state.get("timer")
     mode_name = state.get("mode", "")
-    draw_hud(screen, local_pid, map_name, timer=timer, mode_name=mode_name)
+    draw_hud(screen, local_pid, map_name, timer=timer, mode_name=mode_name, players_state=state.get("p"))
     if show_scores:
         draw_scoreboard(screen, state.get("p", {}))
     if flash_intensity > 0:
@@ -812,10 +993,8 @@ def draw_win_screen(screen, game_over: dict, buttons: dict, mouse_pos: tuple):
 def _draw_podium_slot(screen, rank: int, pdata: dict, cx: int, y: int, color, large, medium, small):
     """Draw one podium position."""
     char_id = pdata.get("ch", "mate1")
-    name = pdata.get("name", f"P{pdata.get('pid', '?')}")
-    # Use character registry name
     char = get_character(char_id)
-    name = char.name
+    name = pdata.get("n", char.name)
 
     head = _get_head(char_id, 48)
     if head:
