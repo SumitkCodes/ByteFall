@@ -179,31 +179,28 @@ def draw_players(screen, players_state: dict):
 
         draw_y = y + bob_y
 
-        # Ult sprite (Isaak meditation — huge during chi blast windup)
-        if p.get("us", False):
-            head = _get_ult_head(char_id, 96)
-        else:
+        # Base head sprite (normal size — drawn UNDER all HUD)
+        is_ult = p.get("us", False)
+        if not is_ult:
             head = _get_head(char_id, PLAYER_SIZE)
-
-        if head:
-            head_rect = head.get_rect(center=(x, draw_y))
-            # Glitch effect for hacked players
-            if p.get("inv", False):
-                # RGB split
-                r_surf = head.copy()
-                r_surf.fill((255, 0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-                b_surf = head.copy()
-                b_surf.fill((0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
-                screen.blit(r_surf, head_rect.move(-3, 0))
-                screen.blit(b_surf, head_rect.move(3, 0))
-                screen.blit(head, head_rect)
+            if head:
+                head_rect = head.get_rect(center=(x, draw_y))
+                # Glitch effect for hacked players
+                if p.get("inv", False):
+                    r_surf = head.copy()
+                    r_surf.fill((255, 0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+                    b_surf = head.copy()
+                    b_surf.fill((0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
+                    screen.blit(r_surf, head_rect.move(-3, 0))
+                    screen.blit(b_surf, head_rect.move(3, 0))
+                    screen.blit(head, head_rect)
+                else:
+                    screen.blit(head, head_rect)
             else:
-                screen.blit(head, head_rect)
-        else:
-            pygame.draw.ellipse(screen, color, (x - r, draw_y - r, PLAYER_SIZE, PLAYER_SIZE))
-            char = get_character(char_id)
-            ini = small_font.render(char.initials, True, (255, 255, 255))
-            screen.blit(ini, (x - ini.get_width() // 2, draw_y - ini.get_height() // 2))
+                pygame.draw.ellipse(screen, color, (x - r, draw_y - r, PLAYER_SIZE, PLAYER_SIZE))
+                char = get_character(char_id)
+                ini = small_font.render(char.initials, True, (255, 255, 255))
+                screen.blit(ini, (x - ini.get_width() // 2, draw_y - ini.get_height() // 2))
 
         # Charge ring (drawn BEFORE glock so glock appears on top)
         charge = p.get("chrg", 0)
@@ -262,6 +259,16 @@ def draw_players(screen, players_state: dict):
         # Label
         label = small_font.render(f"P{pid_str}", True, (255, 255, 255))
         screen.blit(label, (x - label.get_width() // 2, draw_y - r - 28))
+
+        # ULT SPRITE OVERLAY — Isaak meditation (drawn ON TOP of everything)
+        if is_ult:
+            ult_head = _get_ult_head(char_id, 96)
+            if ult_head:
+                ult_rect = ult_head.get_rect(center=(x, draw_y))
+                screen.blit(ult_head, ult_rect)
+            else:
+                # Fallback: big gold circle
+                pygame.draw.ellipse(screen, (255, 215, 0), (x - 48, draw_y - 48, 96, 96), 4)
 
 
 def draw_bullets(screen, bullets_state: list):
