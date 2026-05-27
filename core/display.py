@@ -2,27 +2,45 @@
 
 Usage in scenes:
     from core.display import handle_display_event
-    
+
     for event in pygame.event.get():
         if handle_display_event(event):
             self.screen = pygame.display.get_surface()
 """
+import sys
 import pygame
 from config import SCREEN_W, SCREEN_H, TITLE
 
 _is_fullscreen = False
-_w = SCREEN_W
-_h = SCREEN_H
+
+
+def _maximize_window():
+    """Maximize the pygame window via platform-specific APIs."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            hwnd = pygame.display.get_wm_info()["window"]
+            ctypes.windll.user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+        except Exception:
+            pass
 
 
 def init():
-    pygame.display.set_mode((_w, _h), pygame.RESIZABLE)
+    flags = pygame.RESIZABLE | pygame.SCALED
+    # Start maximized if the flag is available (pygame 2.1.3+)
+    if hasattr(pygame, "MAXIMIZED"):
+        flags |= pygame.MAXIMIZED
+    pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
     pygame.display.set_caption(TITLE)
+    if not hasattr(pygame, "MAXIMIZED"):
+        _maximize_window()
 
 
 def _create():
-    flags = pygame.FULLSCREEN | pygame.SCALED if _is_fullscreen else pygame.RESIZABLE
-    pygame.display.set_mode((_w, _h), flags)
+    flags = pygame.RESIZABLE | pygame.SCALED
+    if _is_fullscreen:
+        flags |= pygame.FULLSCREEN
+    pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
 
 
 def toggle_fullscreen():
@@ -32,11 +50,9 @@ def toggle_fullscreen():
 
 
 def handle_resize(event):
-    global _w, _h
-    if not _is_fullscreen:
-        _w = max(640, event.w)
-        _h = max(360, event.h)
-        _create()
+    # With SCALED the logical resolution stays fixed at SCREEN_W x SCREEN_H;
+    # pygame handles the physical window scaling automatically.
+    pass
 
 
 def handle_display_event(event):
@@ -53,4 +69,4 @@ def handle_display_event(event):
 
 
 def get_size():
-    return _w, _h
+    return SCREEN_W, SCREEN_H

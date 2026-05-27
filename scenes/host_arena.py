@@ -671,7 +671,7 @@ class HostArena:
             f"HOSTING on {ip}:{PORT}  —  tell friends this IP",
             True, (255, 255, 255)
         )
-        self.screen.blit(tip, (12, 720 - 28))
+        self.screen.blit(tip, (12, self.screen.get_height() - 28))
 
         if self.game_over_data:
             mx, my = pygame.mouse.get_pos()
@@ -694,7 +694,7 @@ class HostArena:
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         self.paused = not self.paused
-                if event.type == pygame.MOUSEBUTTONDOWN and self.paused:
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.paused:
                     self._handle_pause_click()
 
             self.handle_packets()

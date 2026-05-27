@@ -298,7 +298,7 @@ class HostLobby:
                     return None
                 if handle_display_event(event):
                     self.screen = pygame.display.get_surface()
-                if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self._handle_click()
             self.handle_packets()
             self.beacon.tick()
@@ -511,7 +511,7 @@ class ClientLobby:
                     return None
                 if handle_display_event(event):
                     self.screen = pygame.display.get_surface()
-                if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self._handle_click()
             self.handle_packets()
             self.draw()

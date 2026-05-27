@@ -178,7 +178,7 @@ class CharSelectScene:
         return lines if lines else [text]
 
     def handle_event(self, event):
-        if event.type == pygame.MOUSEBUTTONDOWN:
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = pygame.mouse.get_pos()
             for i, card in enumerate(self.cards):
                 if card["rect"].collidepoint(mx, my):

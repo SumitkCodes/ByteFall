@@ -37,5 +37,6 @@ def build_state(players: dict, bullets: list, map_data=None) -> dict:
         state["map"] = {
             "id": map_data.get("id", ""),
             "name": map_data.get("name", ""),
+            "walls": map_data.get("walls", []),
         }
     return state

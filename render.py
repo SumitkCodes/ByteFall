@@ -917,7 +917,7 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", play
         screen.blit(time_txt, (SCREEN_W // 2 - time_txt.get_width() // 2, 12))
     if map_name:
         mn = small_font.render(f"Map: {map_name}", True, (140, 140, 160))
-        screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 720 - 28))
+        screen.blit(mn, (SCREEN_W - mn.get_width() - 12, SCREEN_H - 28))
 
     # Jacob shot counter
     if local_pid is not None and players_state:
@@ -1045,8 +1045,8 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
         effect_type = screen_effect.get("type")
         if effect_type == "desaturate":
             # Gray overlay
-            life_ratio = max(0, screen_effect["life"] / 3.0)
-            alpha = int(100 * life_ratio)
+            life_ratio = max(0, screen_effect["life"] / 30.0)
+            alpha = min(255, int(100 * life_ratio))
             overlay = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
             overlay.fill((80, 80, 80, alpha))
             screen.blit(overlay, (0, 0))

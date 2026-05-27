@@ -160,7 +160,7 @@ class ClientArena:
                     if event.key == pygame.K_ESCAPE:
                         self.paused = not self.paused
                 is_over = self.state and self.state.get("game_over")
-                if event.type == pygame.MOUSEBUTTONDOWN and (self.paused or is_over):
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and (self.paused or is_over):
                     self._handle_pause_click()
 
             self.handle_packets()

@@ -229,7 +229,7 @@ class MenuScene:
             self.discovery = DiscoveryListener()
 
     def handle_event(self, event):
-        if event.type == pygame.MOUSEBUTTONDOWN:
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = pygame.mouse.get_pos()
 
             if self.show_browser:

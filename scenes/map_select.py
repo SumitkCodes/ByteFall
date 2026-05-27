@@ -3,6 +3,7 @@ import math
 from config import FPS
 from core.maps import MAPS
 from core.display import handle_display_event
+from core.mapgen import MapGenerator, GenConfig
 
 
 # ---------------------------------------------------------------------------
@@ -112,25 +113,44 @@ class MapSelectScene:
         self.cards = []
         for map_id, m in MAPS.items():
             self.cards.append({"id": map_id, "map": m, "rect": pygame.Rect(0, 0, 0, 0)})
+        # Add the procedural generator card
+        self.cards.append({"id": "__generate__", "map": None, "rect": pygame.Rect(0, 0, 0, 0)})
 
         self.back_btn = pygame.Rect(0, 0, 200, 48)
         self.selected = None
         self.grid_offset = 0.0
         self._pulse = 0.0
 
+        # Generator mode state
+        self.generator_mode = False
+        self.gen_config = GenConfig()
+        self.generated_map = None
+        self.gen_seed = 0
+        self.gen_preview_rect = pygame.Rect(0, 0, 0, 0)
+        self.gen_reroll_btn = pygame.Rect(0, 0, 140, 42)
+        self.gen_play_btn = pygame.Rect(0, 0, 140, 42)
+        self.gen_back_btn = pygame.Rect(0, 0, 140, 42)
+        # Option button rects: created lazily in layout
+        self._gen_option_rects = {}  # key -> list of rects
+
     def _layout(self, w, h):
+        if self.generator_mode:
+            self._layout_generator(w, h)
+            return
+
         """Compute card positions dynamically."""
-        cols = 2
-        card_w = 290
-        card_h = 160
-        gap_x = 40
-        gap_y = 70
+        # Use 3 columns when we have 5+ cards so nothing goes offscreen
+        cols = 3 if len(self.cards) >= 5 else 2
+        card_w = 260 if cols == 3 else 290
+        card_h = 145 if cols == 3 else 160
+        gap_x = 30 if cols == 3 else 40
+        gap_y = 55 if cols == 3 else 70
         total_w = cols * card_w + (cols - 1) * gap_x
         rows = (len(self.cards) + cols - 1) // cols
         total_h = rows * card_h + (rows - 1) * gap_y
         start_x = w // 2 - total_w // 2
-        # Keep grid below title — reserve 150px at top for title + gap
-        start_y = max(150, (h - total_h) // 2)
+        # Keep grid below title — reserve 140px at top for title + gap
+        start_y = max(140, (h - total_h) // 2)
 
         for i, card in enumerate(self.cards):
             col = i % cols
@@ -145,11 +165,57 @@ class MapSelectScene:
         grid_bottom = start_y + rows * (card_h + gap_y) - gap_y
         self.back_btn.center = (w // 2, min(h - 35, grid_bottom + 55))
 
+    def _layout_generator(self, w, h):
+        """Layout for procedural generator mode."""
+        # Preview: left side, large
+        prev_w = 720
+        prev_h = 405
+        self.gen_preview_rect = pygame.Rect(40, 130, prev_w, prev_h)
+
+        # Controls panel on the right
+        panel_x = self.gen_preview_rect.right + 35
+        panel_w = w - panel_x - 40
+        panel_top = 130
+
+        # Build option rows
+        options = [
+            ("size", ["small", "medium", "large"]),
+            ("symmetry", ["none", "horizontal", "vertical", "both"]),
+            ("density", ["sparse", "normal", "dense"]),
+            ("spawn_spread", ["corners", "spread", "random"]),
+        ]
+        self._gen_option_rects = {}
+        btn_h = 34
+        btn_gap = 6
+        row_h = 52
+        for i, (key, vals) in enumerate(options):
+            row_y = panel_top + i * row_h
+            rects = []
+            # Option buttons span the panel width
+            total_btn_w = panel_w
+            btn_w = (total_btn_w - (len(vals) - 1) * btn_gap) // len(vals)
+            for j, val in enumerate(vals):
+                r = pygame.Rect(panel_x + j * (btn_w + btn_gap), row_y + 18, btn_w, btn_h)
+                rects.append((val, r))
+            self._gen_option_rects[key] = rects
+
+        # Action buttons below preview
+        btn_y = self.gen_preview_rect.bottom + 30
+        self.gen_reroll_btn.center = (w // 2 - 160, btn_y)
+        self.gen_play_btn.center = (w // 2, btn_y)
+        self.gen_back_btn.center = (w // 2 + 160, btn_y)
+
     def handle_event(self, event):
-        if event.type == pygame.MOUSEBUTTONDOWN:
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = pygame.mouse.get_pos()
+            if self.generator_mode:
+                self._handle_generator_click(mx, my)
+                return
             for card in self.cards:
                 if card["rect"].collidepoint(mx, my):
+                    if card["id"] == "__generate__":
+                        self._enter_generator_mode()
+                        return
                     self.selected = card["id"]
                     self.running = False
                     from scenes.lobby import HostLobby
@@ -169,6 +235,10 @@ class MapSelectScene:
         self.screen.fill((12, 12, 18))
         _draw_bg_grid(self.screen, self.grid_offset)
 
+        if self.generator_mode:
+            self._draw_generator(mx, my)
+            return
+
         # Title
         title_text = "SELECT MAP"
         title_surf = self.font_large.render(title_text, True, (255, 255, 255))
@@ -185,6 +255,10 @@ class MapSelectScene:
         for card in self.cards:
             hover = card["rect"].collidepoint(mx, my)
             selected = card["id"] == self.selected
+            if card["id"] == "__generate__":
+                self._draw_generate_card(card["rect"], hover=hover, selected=selected)
+                continue
+
             _draw_map_preview(self.screen, card["rect"], card["map"].walls,
                              card["map"].spawns, selected=selected, hover=hover)
 
@@ -201,6 +275,143 @@ class MapSelectScene:
         # Back button
         b_hover = self.back_btn.collidepoint(mx, my)
         _draw_glow_button(self.screen, self.back_btn, "BACK", self.font_medium,
+                         (120, 50, 50), (255, 80, 80), hover=b_hover)
+
+    # ------------------------------------------------------------------
+    # Generator UI helpers
+    # ------------------------------------------------------------------
+    def _enter_generator_mode(self):
+        self.generator_mode = True
+        self.gen_seed = pygame.time.get_ticks()
+        self._regenerate()
+
+    def _exit_generator_mode(self):
+        self.generator_mode = False
+        self.generated_map = None
+
+    def _regenerate(self):
+        self.gen_seed += 1
+        gen = MapGenerator(config=self.gen_config, seed=self.gen_seed)
+        self.generated_map = gen.generate()
+
+    def _handle_generator_click(self, mx, my):
+        # Option buttons
+        for key, rects in self._gen_option_rects.items():
+            for val, r in rects:
+                if r.collidepoint(mx, my):
+                    setattr(self.gen_config, key, val)
+                    self._regenerate()
+                    return
+        # Action buttons
+        if self.gen_reroll_btn.collidepoint(mx, my):
+            self._regenerate()
+        elif self.gen_play_btn.collidepoint(mx, my) and self.generated_map:
+            # Inject into MAPS so HostLobby can resolve it
+            map_id = f"gen_{self.gen_seed}"
+            from core.maps import MAPS
+            MAPS[map_id] = self.generated_map
+            self.selected = map_id
+            self.running = False
+            from scenes.lobby import HostLobby
+            self.next_scene = HostLobby(self.screen, self.clock, self.selected, self.char_id, self.username)
+        elif self.gen_back_btn.collidepoint(mx, my):
+            self._exit_generator_mode()
+
+    def _draw_generate_card(self, rect, hover=False, selected=False):
+        """The special '+ Generate' card in the normal grid."""
+        bg = (28, 28, 42) if not selected else (30, 32, 48)
+        pygame.draw.rect(self.screen, bg, rect, border_radius=12)
+
+        if selected:
+            border_col = (80, 180, 255)
+            for i in range(3, 0, -1):
+                glow_r = rect.inflate(i * 6, i * 6)
+                gs = pygame.Surface((glow_r.w, glow_r.h), pygame.SRCALPHA)
+                pygame.draw.rect(gs, (80, 180, 255, 20), (0, 0, glow_r.w, glow_r.h), border_radius=14)
+                self.screen.blit(gs, glow_r.topleft)
+        elif hover:
+            border_col = (100, 100, 140)
+        else:
+            border_col = (45, 45, 60)
+        pygame.draw.rect(self.screen, border_col, rect, 3, border_radius=12)
+
+        # Big plus icon
+        cx, cy = rect.center
+        col = (120, 220, 120) if hover else (80, 160, 80)
+        pygame.draw.line(self.screen, col, (cx - 18, cy), (cx + 18, cy), 4)
+        pygame.draw.line(self.screen, col, (cx, cy - 18), (cx, cy + 18), 4)
+
+        label = self.font_medium.render("GENERATE", True, col)
+        self.screen.blit(label, (rect.centerx - label.get_width() // 2, rect.bottom - 36))
+
+        if hover:
+            hint = self.font_small.render("Procedural map", True, (140, 180, 255))
+            self.screen.blit(hint,
+                (rect.centerx - hint.get_width() // 2, rect.bottom + 28))
+
+    def _draw_generator(self, mx, my):
+        w, h = self.screen.get_size()
+
+        # Title
+        title_text = "GENERATE MAP"
+        title_surf = self.font_large.render(title_text, True, (255, 255, 255))
+        tx = w // 2 - title_surf.get_width() // 2
+        ty = 55
+        for r in range(6, 0, -2):
+            alpha = max(10, int(60 - r * 8))
+            shadow = self.font_large.render(title_text, True, (0, 200, 230))
+            shadow.set_alpha(alpha)
+            self.screen.blit(shadow, (tx + r, ty + r))
+        self.screen.blit(title_surf, (tx, ty))
+
+        # Large preview
+        if self.generated_map:
+            _draw_map_preview(
+                self.screen, self.gen_preview_rect,
+                self.generated_map.walls, self.generated_map.spawns,
+                selected=True, hover=False
+            )
+
+        # Controls panel
+        panel_x = self.gen_preview_rect.right + 35
+        panel_w = w - panel_x - 40
+        labels = {
+            "size": "Map Size",
+            "symmetry": "Symmetry",
+            "density": "Cover Density",
+            "spawn_spread": "Spawn Spread",
+        }
+        for key, rects in self._gen_option_rects.items():
+            # Label
+            lbl = self.font_small.render(labels[key], True, (160, 160, 180))
+            self.screen.blit(lbl, (panel_x, rects[0][1].y - 18))
+            current_val = getattr(self.gen_config, key)
+            for val, r in rects:
+                is_current = val == current_val
+                hover = r.collidepoint(mx, my)
+                base = (55, 120, 180) if is_current else (40, 40, 55)
+                glow = (80, 180, 255) if is_current else (70, 70, 90)
+                if hover and not is_current:
+                    base = (55, 55, 75)
+                    glow = (90, 90, 120)
+                _draw_glow_button(self.screen, r, val.title(), self.font_small,
+                                 base, glow, hover=hover)
+
+        # Hint
+        hint = self.font_small.render("Click any option to regenerate instantly", True, (110, 110, 130))
+        self.screen.blit(hint, (panel_x, self.gen_preview_rect.bottom - 18))
+
+        # Action buttons
+        rr_hover = self.gen_reroll_btn.collidepoint(mx, my)
+        _draw_glow_button(self.screen, self.gen_reroll_btn, "REROLL", self.font_medium,
+                         (70, 70, 90), (140, 140, 180), hover=rr_hover)
+
+        p_hover = self.gen_play_btn.collidepoint(mx, my)
+        _draw_glow_button(self.screen, self.gen_play_btn, "PLAY", self.font_medium,
+                         (50, 160, 60), (80, 255, 100), hover=p_hover)
+
+        b_hover = self.gen_back_btn.collidepoint(mx, my)
+        _draw_glow_button(self.screen, self.gen_back_btn, "BACK", self.font_medium,
                          (120, 50, 50), (255, 80, 80), hover=b_hover)
 
     def run(self):
