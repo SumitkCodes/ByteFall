@@ -1,7 +1,7 @@
 import math
 import time
 import pygame
-from config import FPS, PLAYER_SIZE, PLAYER_SPEED, RESPAWN_TIME, PORT
+from config import FPS, PLAYER_SIZE, PLAYER_SPEED, RESPAWN_TIME, PORT, KNOCKBACK_FORCE, CHARGE_PASSIVE, CHARGE_DAMAGE, CHARGE_KILL_BONUS
 from core.entities import Player, Bullet
 from core.physics import resolve_walls
 from core.utils import keys_to_str, get_ip
@@ -12,6 +12,7 @@ from net.host import HostNet, CLIENT_TIMEOUT
 from net.discovery import DiscoveryBeacon
 from net.protocol import decode, build_state
 from core.display import handle_display_event
+from core.abilities import ABILITIES, cleanup_reels
 from render import draw_arena, draw_pause_menu
 
 
@@ -40,6 +41,25 @@ class HostArena:
             self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id)}
         self.bullets = []
         self.next_bid = 1
+        self.hits = []
+        self.damage_numbers = []
+        self.flash_intensity = 0.0
+        self.hack_packets = []
+        self.beams = []
+        self.reels = []
+        self.vfx = []
+        self.particles = []
+        self.ground_decals = []
+        self.bombs = []
+        self.shake = None
+        self.screen_effect = None
+        self.ability_popup = None
+
+        # Set ability IDs
+        for p in self.players.values():
+            from core.characters import get_character
+            ch = get_character(p.char_id)
+            p.ability_id = ch.ability_id
 
         self.mode = get_mode("deathmatch")
         self.mode.setup(self)
@@ -53,6 +73,10 @@ class HostArena:
         # Broadcast rate limiting (30 Hz)
         self._broadcast_interval = 1.0 / 30.0
         self._broadcast_accum = 0.0
+
+        # Footstep timing (local player only)
+        self._footstep_timer = 0.0
+        self._footstep_interval = 0.32
 
         # Pause / game over
         self.paused = False
@@ -83,7 +107,18 @@ class HostArena:
                 char = get_character(char_id)
                 sx, sy = self.map.spawns[pid % len(self.map.spawns)]
                 self.players[pid] = Player(pid, sx, sy, char.color, char_id)
+                self.players[pid].ability_id = char.ability_id
+                self.players[pid].spawn_timer = 2.0
                 self.net.send(addr, {"t": "assign", "id": pid})
+                # Mid-game join: tell client to go straight to arena
+                self.net.send(addr, {"t": "start"})
+                # Notify everyone that a player joined
+                self.vfx.append({
+                    "type": "join_popup",
+                    "name": char.name,
+                    "color": char.color,
+                    "life": 2.0, "max_life": 2.0,
+                })
             elif t == "input":
                 pid = msg.get("i")
                 if pid in self.net.inputs:
@@ -120,14 +155,70 @@ class HostArena:
         p = self.players[pid]
         weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
 
+        # Ability modifiers
+        actual_angle = angle
+        pierce_walls = False
+        extra_damage = 1.0
+        cooldown_mult = 1.0
+        pierce_players = False
+
+        if p.ult_active:
+            if p.ability_id == "directors_cut":
+                pierce_walls = True
+                data = p.ult_data
+                if data.get("shots", 0) >= data.get("max_shots", 4):
+                    return
+                data["shots"] = data.get("shots", 0) + 1
+                # Jacob's marked target logic applied on hit
+            elif p.ability_id == "open_bar":
+                cooldown_mult = 0.6
+                actual_angle += random.uniform(-0.17, 0.17)
+                # Confetti spray particles
+                for _ in range(4):
+                    self.particles.append({
+                        "x": p.x + math.cos(actual_angle) * 22,
+                        "y": p.y + math.sin(actual_angle) * 22,
+                        "vx": math.cos(actual_angle + random.uniform(-0.5, 0.5)) * random.uniform(80, 200),
+                        "vy": math.sin(actual_angle + random.uniform(-0.5, 0.5)) * random.uniform(80, 200),
+                        "life": random.uniform(0.2, 0.5),
+                        "max_life": 0.5,
+                        "color": random.choice([(255, 200, 80), (255, 150, 50), (255, 220, 100)]),
+                        "size": random.randint(2, 4),
+                    })
+            elif p.ability_id == "truth_nuke":
+                # No gun modifiers during bomb aim/flight
+                pass
+
         if weapon.pellets == 1:
-            self._spawn_bullet(pid, angle, weapon)
+            b = Bullet(self.next_bid, 0, 0, actual_angle, pid, weapon)
+            b.damage *= extra_damage
+            b.pierce_walls = pierce_walls
+            b.pierce_players = pierce_players
+            self.next_bid += 1
+            bx = p.x + math.cos(actual_angle) * 22
+            by = p.y + math.sin(actual_angle) * 22
+            b.x = bx
+            b.y = by
+            self.bullets.append(b)
         else:
-            base = math.degrees(angle)
+            base = math.degrees(actual_angle)
             half_spread = weapon.spread * (weapon.pellets - 1) / 2
             for i in range(weapon.pellets):
                 off = math.radians(base - half_spread + i * weapon.spread)
-                self._spawn_bullet(pid, off, weapon)
+                b = Bullet(self.next_bid, 0, 0, off, pid, weapon)
+                b.damage *= extra_damage
+                b.pierce_walls = pierce_walls
+                b.pierce_players = pierce_players
+                self.next_bid += 1
+                bx = p.x + math.cos(off) * 22
+                by = p.y + math.sin(off) * 22
+                b.x = bx
+                b.y = by
+                self.bullets.append(b)
+
+        p.cooldown = weapon.cooldown * cooldown_mult
+        from core.sounds import play_gunshot
+        play_gunshot()
 
     def update(self, dt: float):
         self._check_timeouts()
@@ -148,6 +239,7 @@ class HostArena:
             "k": keys_to_str(keys),
             "m": [mx, my],
             "f": pygame.mouse.get_pressed()[0],
+            "u": keys[pygame.K_e],
         }
 
         # Update players
@@ -157,38 +249,149 @@ class HostArena:
                 if p.respawn_timer <= 0 and self.mode.on_death(p, self):
                     p.alive = True
                     p.hp = p.max_hp
+                    p.charge = 0.0
+                    p.ult_active = False
+                    p.ult_timer = 0.0
+                    p.ult_data = {}
+                    p.inverted = False
+                    p.invert_timer = 0.0
+                    p.marked = False
+                    p.mark_timer = 0.0
+                    p.spawn_timer = 1.5
                     p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
                 continue
 
+            # Passive charge
+            p.charge = min(100.0, p.charge + CHARGE_PASSIVE * dt)
+
+            # Spawn protection decay
+            if p.spawn_timer > 0:
+                p.spawn_timer -= dt
+                if p.spawn_timer < 0:
+                    p.spawn_timer = 0.0
+
             inp = self.local_input if pid == 0 else self.net.inputs.get(pid, {})
+
+            # Ability activation
+            if inp.get("u") and p.charge >= 100.0 and not p.ult_active:
+                ability = ABILITIES.get(p.ability_id)
+                if ability:
+                    ability.on_activate(p, self)
+
+            # Ability tick
+            if p.ult_active:
+                ability = ABILITIES.get(p.ability_id)
+                if ability and ability.on_tick:
+                    ability.on_tick(p, self, dt)
+                # Auto-end if timer hits 0 and ability doesn't manage its own end
+                if p.ult_timer > 0:
+                    p.ult_timer -= dt
+                    if p.ult_timer <= 0 and ability and ability.on_end:
+                        ability.on_end(p, self)
+
+            # Decay debuffs
+            if p.invert_timer > 0:
+                p.invert_timer -= dt
+                if p.invert_timer <= 0:
+                    p.inverted = False
+            if p.mark_timer > 0:
+                p.mark_timer -= dt
+                if p.mark_timer <= 0:
+                    p.marked = False
+
+            # Movement
             k = inp.get("k", "")
             m = inp.get("m", [p.x, p.y])
 
             vx, vy = 0, 0
-            if "w" in k:
-                vy -= 1
-            if "s" in k:
-                vy += 1
-            if "a" in k:
-                vx -= 1
-            if "d" in k:
-                vx += 1
+            is_moving = False
+            # Handle inverted controls (Sonny hack)
+            if p.inverted:
+                if "w" in k: vy += 1
+                if "s" in k: vy -= 1
+                if "a" in k: vx += 1
+                if "d" in k: vx -= 1
+            else:
+                if "w" in k: vy -= 1
+                if "s" in k: vy += 1
+                if "a" in k: vx -= 1
+                if "d" in k: vx += 1
+
             if vx and vy:
                 f = 0.70710678
                 vx *= f
                 vy *= f
 
-            p.x += vx * PLAYER_SPEED * dt
-            p.y += vy * PLAYER_SPEED * dt
+            # Ability movement modifiers
+            speed_mult = 1.0
+            block_move = False
+            if p.ult_active:
+                if p.ability_id == "truth_nuke" and p.ult_data.get("phase") == "aim":
+                    block_move = True
+                elif p.ability_id == "open_bar":
+                    if p.ult_data.get("phase") == "hangover":
+                        speed_mult = 0.5
+                        block_move = True
+                elif p.ability_id == "chi_blast" and p.ult_data.get("phase") == "windup":
+                    block_move = True
+                elif p.ability_id == "directors_cut":
+                    speed_mult = 1.67
+
+            if not block_move:
+                p.x += (vx * PLAYER_SPEED * speed_mult + p.kb_x) * dt
+                p.y += (vy * PLAYER_SPEED * speed_mult + p.kb_y) * dt
+                if vx != 0 or vy != 0:
+                    is_moving = True
+
+            p.kb_x *= max(0, 1 - 12 * dt)
+            p.kb_y *= max(0, 1 - 12 * dt)
             p.x, p.y = resolve_walls(p.x, p.y, PLAYER_SIZE, self.walls)
             p.angle = math.atan2(m[1] - p.y, m[0] - p.x)
 
-            if p.cooldown > 0:
+            # Shooting
+            can_fire = p.cooldown <= 0
+            if p.ult_active and p.ability_id == "open_bar" and p.ult_data.get("phase") == "hangover":
+                can_fire = False
+            if p.ult_active and p.ability_id == "chi_blast" and p.ult_data.get("phase") == "windup":
+                can_fire = False
+
+            # Footsteps (local player only)
+            if pid == 0 and is_moving and p.spawn_timer <= 0:
+                self._footstep_timer -= dt
+                if self._footstep_timer <= 0:
+                    self._footstep_timer = self._footstep_interval
+                    from core.sounds import play_footstep
+                    play_footstep()
+
+            if can_fire:
                 p.cooldown -= dt
-            if inp.get("f") and p.cooldown <= 0:
-                self._fire_weapon(pid, p.angle)
-                weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
-                p.cooldown = weapon.cooldown
+                if inp.get("f") and p.cooldown <= 0:
+                    self._fire_weapon(pid, p.angle)
+            else:
+                p.cooldown -= dt
+
+        # Update hack packets (Sonny)
+        new_packets = []
+        for hp in self.hack_packets:
+            hp.update(dt)
+            if hp.life <= 0:
+                continue
+            hit = False
+            hr = pygame.Rect(hp.x - hp.radius, hp.y - hp.radius, hp.radius * 2, hp.radius * 2)
+            for pid, p in self.players.items():
+                if p.pid == hp.owner or not p.alive:
+                    continue
+                if p.rect().colliderect(hr):
+                    p.inverted = True
+                    p.invert_timer = 2.0
+                    p.marked = True
+                    p.mark_timer = 2.0
+                    self.hits.append({"v": p.pid, "d": 0, "x": p.x, "y": p.y, "type": "hack"})
+                    hit = True
+                    break
+            if not hit:
+                new_packets.append(hp)
+        self.hack_packets = new_packets
 
         # Update bullets
         new_bullets = []
@@ -198,29 +401,72 @@ class HostArena:
                 continue
 
             br = pygame.Rect(b.x - 3, b.y - 3, 6, 6)
-            if any(br.colliderect(w) for w in self.walls):
+            wall_hit = any(br.colliderect(w) for w in self.walls)
+            if wall_hit and not getattr(b, "pierce_walls", False):
                 continue
 
-            hit = False
+            hit_players = []
             for pid, p in self.players.items():
                 if p.pid == b.owner or not p.alive:
                     continue
+                if p.spawn_timer > 0:
+                    continue
                 if p.rect().collidepoint(b.x, b.y):
-                    p.hp -= b.damage
-                    hit = True
-                    if p.hp <= 0:
-                        p.alive = False
-                        killer = self.players.get(b.owner)
-                        self.mode.on_kill(killer, p, self)
-                        if self.mode.on_death(p, self):
-                            p.respawn_timer = RESPAWN_TIME
-                        else:
-                            p.respawn_timer = 999999
-                    break
-            if hit and not b.pierce:
+                    hit_players.append(p)
+
+            if not hit_players:
+                new_bullets.append(b)
+                continue
+
+            for p in hit_players:
+                # Knockback
+                speed = math.hypot(b.vx, b.vy)
+                if speed > 0:
+                    p.kb_x = (b.vx / speed) * KNOCKBACK_FORCE
+                    p.kb_y = (b.vy / speed) * KNOCKBACK_FORCE
+
+                # Damage calculation
+                damage = b.damage
+                if p.ult_active and p.ability_id == "open_bar" and p.ult_data.get("phase") == "buff":
+                    damage *= 0.6
+
+                p.hp -= damage
+                self.hits.append({"v": p.pid, "d": int(damage), "x": b.x, "y": b.y})
+
+                # Charge for damage dealt
+                dealer = self.players.get(b.owner)
+                if dealer:
+                    dealer.charge = min(100.0, dealer.charge + damage * CHARGE_DAMAGE)
+
+                # Jacob mark
+                if dealer and dealer.ult_active and dealer.ability_id == "directors_cut":
+                    p.marked = True
+                    p.mark_timer = 3.0
+
+                if p.hp <= 0:
+                    p.alive = False
+                    killer = self.players.get(b.owner)
+                    self.mode.on_kill(killer, p, self)
+                    if self.mode.on_death(p, self):
+                        p.respawn_timer = RESPAWN_TIME
+                    else:
+                        p.respawn_timer = 999999
+                    # Kill charge bonus
+                    if killer:
+                        killer.charge = min(100.0, killer.charge + CHARGE_KILL_BONUS)
+
+            if not getattr(b, "pierce_players", False):
                 continue
             new_bullets.append(b)
         self.bullets = new_bullets
+
+        # Update beams (visual decay)
+        for beam in self.beams:
+            beam["life"] -= dt
+        self.beams = [b for b in self.beams if b["life"] > 0]
+
+        # Update reels (Taj)
+        cleanup_reels(self)
 
     def _get_map_state(self):
         return {
@@ -233,6 +479,12 @@ class HostArena:
         state = build_state(self.players, self.bullets, self._get_map_state())
         state["mode"] = self.mode.name
         state["timer"] = self.mode.timer
+        state["hits"] = self.hits
+        state["beams"] = self.beams
+        state["reels"] = [r if isinstance(r, dict) else r.to_dict() for r in self.reels]
+        state["hack_packets"] = [hp.to_dict() for hp in self.hack_packets]
+        state["vfx"] = [dict(v) for v in self.vfx]
+        state["ability_popup"] = self.ability_popup
         if self.game_over_data:
             state["game_over"] = self.game_over_data
         return state
@@ -247,6 +499,13 @@ class HostArena:
         self.game_over_data = None
         self.paused = False
         self.bullets = []
+        self.bullets = []
+        self.hack_packets = []
+        self.beams = []
+        self.reels = []
+        self.vfx = []
+        self.ability_popup = None
+        self.hits = []
         for pid, p in self.players.items():
             p.alive = True
             p.hp = p.max_hp
@@ -254,6 +513,16 @@ class HostArena:
             p.kills = 0
             p.deaths = 0
             p.cooldown = 0.0
+            p.kb_x = 0.0
+            p.kb_y = 0.0
+            p.charge = 0.0
+            p.ult_active = False
+            p.ult_timer = 0.0
+            p.ult_data = {}
+            p.inverted = False
+            p.invert_timer = 0.0
+            p.marked = False
+            p.mark_timer = 0.0
             p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
 
     def _handle_pause_click(self):
@@ -275,7 +544,8 @@ class HostArena:
     # ------------------------------------------------------------------
     def draw(self):
         state = self._build_state()
-        draw_arena(self.screen, state, local_pid=0, show_scores=True)
+        draw_arena(self.screen, state, local_pid=0, show_scores=True,
+                   damage_numbers=self.damage_numbers, flash_intensity=self.flash_intensity)
 
         tip_font = pygame.font.Font(None, 26)
         ip = get_ip()
@@ -311,12 +581,42 @@ class HostArena:
 
             self.handle_packets()
             self.update(dt)
+
+            # Update local visuals
+            for dn in self.damage_numbers:
+                dn["y"] -= 45 * dt
+                dn["life"] -= dt
+            self.damage_numbers = [dn for dn in self.damage_numbers if dn["life"] > 0]
+            if self.flash_intensity > 0:
+                self.flash_intensity = max(0, self.flash_intensity - 4 * dt)
+
+            # Update VFX
+            for v in self.vfx:
+                v["life"] -= dt
+            self.vfx = [v for v in self.vfx if v["life"] > 0]
+            if self.ability_popup:
+                self.ability_popup["life"] -= dt
+                if self.ability_popup["life"] <= 0:
+                    self.ability_popup = None
+
             self.draw()
 
             self._broadcast_accum += dt
             if self._broadcast_accum >= self._broadcast_interval:
                 self._broadcast_accum -= self._broadcast_interval
+                # Process hits for local visuals before clearing
+                for hit in self.hits:
+                    self.damage_numbers.append({
+                        "text": f"-{hit['d']}",
+                        "x": hit["x"],
+                        "y": hit["y"],
+                        "life": 0.5,
+                        "max_life": 0.5,
+                    })
+                    if hit["v"] == 0:
+                        self.flash_intensity = 1.0
                 self.net.broadcast(self._build_state())
+                self.hits = []
 
             self.beacon.tick()
             self._update_beacon()

@@ -25,6 +25,12 @@ class ClientArena:
             self.connected = False
         self.state = None
         self._timeout_accum = 0.0
+        self.damage_numbers = []
+        self.flash_intensity = 0.0
+
+        # Footstep timing (local player only)
+        self._footstep_timer = 0.0
+        self._footstep_interval = 0.32
 
         # Pause menu
         self.paused = False
@@ -48,10 +54,31 @@ class ClientArena:
                 self.connected = True
             elif t == "state":
                 self.state = msg
+                for hit in msg.get("hits", []):
+                    self.damage_numbers.append({
+                        "text": f"-{hit['d']}",
+                        "x": hit['x'],
+                        "y": hit['y'],
+                        "life": 0.5,
+                        "max_life": 0.5,
+                    })
+                    if hit.get("v") == self.my_pid:
+                        self.flash_intensity = 1.0
 
     def update(self, dt: float):
         if self.paused:
             return
+
+        # Update damage numbers
+        for dn in self.damage_numbers:
+            dn["y"] -= 45 * dt
+            dn["life"] -= dt
+        self.damage_numbers = [dn for dn in self.damage_numbers if dn["life"] > 0]
+
+        # Decay hit flash
+        if self.flash_intensity > 0:
+            self.flash_intensity = max(0, self.flash_intensity - 4 * dt)
+
         if self.my_pid is not None:
             keys = pygame.key.get_pressed()
             mx, my = pygame.mouse.get_pos()
@@ -63,7 +90,19 @@ class ClientArena:
                 "k": keys_to_str(keys),
                 "m": [mx, my],
                 "f": fire,
+                "u": keys[pygame.K_e],
             })
+
+            # Footsteps (local player, based on input + alive state from server)
+            is_moving = keys[pygame.K_w] or keys[pygame.K_a] or keys[pygame.K_s] or keys[pygame.K_d]
+            me = self.state.get("p", {}).get(str(self.my_pid)) if self.state else None
+            spawn_protected = me and me.get("sp", 0) > 0 if me else False
+            if is_moving and me and me.get("al", True) and not spawn_protected:
+                self._footstep_timer -= dt
+                if self._footstep_timer <= 0:
+                    self._footstep_timer = self._footstep_interval
+                    from core.sounds import play_footstep
+                    play_footstep()
 
     def _handle_pause_click(self):
         mx, my = pygame.mouse.get_pos()
@@ -80,7 +119,8 @@ class ClientArena:
 
     def draw(self):
         is_over = self.state and self.state.get("game_over")
-        draw_arena(self.screen, self.state, local_pid=self.my_pid, show_scores=not is_over)
+        draw_arena(self.screen, self.state, local_pid=self.my_pid, show_scores=not is_over,
+                   damage_numbers=self.damage_numbers, flash_intensity=self.flash_intensity)
         if not self.connected:
             font = pygame.font.Font(None, 44)
             t = font.render("Connecting...", True, (255, 255, 255))

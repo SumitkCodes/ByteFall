@@ -10,6 +10,13 @@ class Player:
         "pid", "x", "y", "angle", "hp", "max_hp", "color", "char_id",
         "cooldown", "alive", "respawn_timer", "weapon_id",
         "score", "kills", "deaths",
+        "kb_x", "kb_y",
+        "charge", "ult_active", "ult_timer", "ult_data",
+        "inverted", "invert_timer",
+        "marked", "mark_timer",
+        "ability_id",
+        "ult_sprite",  # for Isaak meditation swap
+        "spawn_timer",  # spawn protection timer
     )
 
     def __init__(self, pid: int, x: float, y: float, color: tuple, char_id: str = "mate1"):
@@ -28,6 +35,19 @@ class Player:
         self.score = 0
         self.kills = 0
         self.deaths = 0
+        self.kb_x = 0.0
+        self.kb_y = 0.0
+        self.charge = 0.0
+        self.ult_active = False
+        self.ult_timer = 0.0
+        self.ult_data = {}
+        self.inverted = False
+        self.invert_timer = 0.0
+        self.marked = False
+        self.mark_timer = 0.0
+        self.ability_id = ""
+        self.ult_sprite = False
+        self.spawn_timer = 0.0
 
     def rect(self) -> pygame.Rect:
         r = PLAYER_SIZE // 2
@@ -48,6 +68,14 @@ class Player:
             "sc": self.score,
             "k": self.kills,
             "d": self.deaths,
+            "kb": [self.kb_x, self.kb_y],
+            "chrg": round(self.charge, 1),
+            "ua": self.ult_active,
+            "ud": self.ult_data,
+            "inv": self.inverted,
+            "mk": self.marked,
+            "ab": self.ability_id,
+            "sp": round(self.spawn_timer, 2),
         }
 
     @classmethod
@@ -67,6 +95,16 @@ class Player:
         p.score = data.get("sc", 0)
         p.kills = data.get("k", 0)
         p.deaths = data.get("d", 0)
+        kb = data.get("kb", [0.0, 0.0])
+        p.kb_x = kb[0]
+        p.kb_y = kb[1]
+        p.charge = data.get("chrg", 0.0)
+        p.ult_active = data.get("ua", False)
+        p.ult_data = data.get("ud", {})
+        p.inverted = data.get("inv", False)
+        p.marked = data.get("mk", False)
+        p.ability_id = data.get("ab", "")
+        p.spawn_timer = data.get("sp", 0.0)
         return p
 
 
@@ -76,6 +114,7 @@ class Bullet:
     __slots__ = (
         "bid", "x", "y", "vx", "vy", "owner",
         "damage", "life", "radius", "color", "pierce",
+        "pierce_walls", "pierce_players",
     )
 
     def __init__(self, bid: int, x: float, y: float, angle: float, owner: int, weapon):
@@ -88,6 +127,8 @@ class Bullet:
         self.radius = weapon.bullet_radius
         self.color = weapon.bullet_color
         self.pierce = weapon.pierce
+        self.pierce_walls = False
+        self.pierce_players = False
         speed = weapon.bullet_speed
         self.vx = math.cos(angle) * speed
         self.vy = math.sin(angle) * speed

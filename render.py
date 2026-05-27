@@ -205,6 +205,20 @@ def draw_players(screen, players_state: dict):
             ini = small_font.render(char.initials, True, (255, 255, 255))
             screen.blit(ini, (x - ini.get_width() // 2, draw_y - ini.get_height() // 2))
 
+        # Charge ring (drawn BEFORE glock so glock appears on top)
+        charge = p.get("chrg", 0)
+        if charge > 0:
+            ring_r = r + 6
+            rect = pygame.Rect(x - ring_r, draw_y - ring_r, ring_r * 2, ring_r * 2)
+            start_angle = -math.pi / 2
+            end_angle = start_angle + (charge / 100.0) * math.pi * 2
+            col = tuple(color) if charge < 100 else (255, 215, 0)
+            pygame.draw.arc(screen, col, rect, start_angle, end_angle, 3)
+            if charge >= 100:
+                glow = pygame.Surface((ring_r * 2 + 8, ring_r * 2 + 8), pygame.SRCALPHA)
+                pygame.draw.ellipse(glow, (*col[:3], 30), (0, 0, ring_r * 2 + 8, ring_r * 2 + 8), 2)
+                screen.blit(glow, (x - ring_r - 4, draw_y - ring_r - 4))
+
         # Draw Glock sprite orbiting the player at arm's length
         angle_deg = -math.degrees(angle)
         gun = _get_rotated_glock(angle_deg)
@@ -219,19 +233,15 @@ def draw_players(screen, players_state: dict):
             ey = draw_y + math.sin(angle) * 22
             pygame.draw.line(screen, (255, 255, 255), (x, draw_y), (ex, ey), 3)
 
-        # Charge ring
-        charge = p.get("chrg", 0)
-        if charge > 0:
-            ring_r = r + 6
-            rect = pygame.Rect(x - ring_r, draw_y - ring_r, ring_r * 2, ring_r * 2)
-            start_angle = -math.pi / 2
-            end_angle = start_angle + (charge / 100.0) * math.pi * 2
-            col = tuple(color) if charge < 100 else (255, 215, 0)
-            pygame.draw.arc(screen, col, rect, start_angle, end_angle, 3)
-            if charge >= 100:
-                glow = pygame.Surface((ring_r * 2 + 8, ring_r * 2 + 8), pygame.SRCALPHA)
-                pygame.draw.ellipse(glow, (*col[:3], 30), (0, 0, ring_r * 2 + 8, ring_r * 2 + 8), 2)
-                screen.blit(glow, (x - ring_r - 4, draw_y - ring_r - 4))
+        # Spawn protection shimmer
+        spawn_t = p.get("sp", 0)
+        if spawn_t > 0:
+            pulse = abs(math.sin(pygame.time.get_ticks() / 150))
+            alpha = int(80 + pulse * 80)
+            prot_surf = pygame.Surface((PLAYER_SIZE + 16, PLAYER_SIZE + 16), pygame.SRCALPHA)
+            pygame.draw.ellipse(prot_surf, (100, 200, 255, alpha),
+                                (0, 0, PLAYER_SIZE + 16, PLAYER_SIZE + 16), 3)
+            screen.blit(prot_surf, (x - r - 8, draw_y - r - 8))
 
         # Marked spotlight (Jacob)
         if p.get("mk", False):
@@ -474,6 +484,16 @@ def draw_vfx(screen, vfx_list: list):
                 sy = y + math.sin(angle) * i
                 pygame.draw.circle(surf, (*color[:3], alpha + 50), (int(sx), int(sy)), 2)
             screen.blit(surf, (0, 0))
+
+        elif vtype == "join_popup":
+            name = v.get("name", "Player")
+            color = v.get("color", (255, 255, 255))
+            alpha = int(255 * life_ratio)
+            large, _, _ = _fonts()
+            txt = large.render(f"{name} joined!", True, color)
+            txt.set_alpha(alpha)
+            y = 80 + int((1 - life_ratio) * 30)
+            screen.blit(txt, (SCREEN_W // 2 - txt.get_width() // 2, y))
 
 
 def draw_ability_popup(screen, popup: dict):

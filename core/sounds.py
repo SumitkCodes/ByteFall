@@ -33,9 +33,16 @@ def play(name: str, volume: float = 0.7):
     if snd:
         snd.set_volume(volume)
         snd.play()
-        print(f"[SOUND] Playing: {name} @ {volume}")
     else:
         print(f"[SOUND] Cannot play (not loaded): {name}")
+
+
+def play_gunshot(volume: float = 0.35):
+    play("gunshot", volume)
+
+
+def play_footstep(volume: float = 0.15):
+    play("footstep", volume)
 
 
 def play_ability(ability_id: str, index: int = 0):
