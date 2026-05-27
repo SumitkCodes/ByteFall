@@ -199,6 +199,8 @@ def _isaak_tick(p, arena, dt):
 
 
 def _isaak_fire(p, arena):
+    from core.sounds import play_ability
+    play_ability("chi_blast")
     angle = p.angle
     step = 6
     max_dist = max(SCREEN_W, SCREEN_H) * 2

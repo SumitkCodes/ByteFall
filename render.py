@@ -179,9 +179,9 @@ def draw_players(screen, players_state: dict):
 
         draw_y = y + bob_y
 
-        # Ult sprite (Isaak meditation)
-        if p.get("ult_sprite", False):
-            head = _get_ult_head(char_id, PLAYER_SIZE)
+        # Ult sprite (Isaak meditation — huge during chi blast windup)
+        if p.get("us", False):
+            head = _get_ult_head(char_id, 96)
         else:
             head = _get_head(char_id, PLAYER_SIZE)
 

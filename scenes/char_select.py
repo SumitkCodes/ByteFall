@@ -54,8 +54,9 @@ class CharSelectScene:
         self.host_ip = host_ip
 
         self.font_large = pygame.font.Font(None, 72)
-        self.font_medium = pygame.font.Font(None, 34)
-        self.font_small = pygame.font.Font(None, 24)
+        self.font_medium = pygame.font.Font(None, 32)
+        self.font_small = pygame.font.Font(None, 22)
+        self.font_tiny = pygame.font.Font(None, 18)
 
         chars = character_list()
         self.cards = [{"char": ch, "rect": pygame.Rect(0, 0, 0, 0)} for ch in chars]
@@ -68,8 +69,8 @@ class CharSelectScene:
 
     def _layout(self, w, h):
         """Center the whole UI block vertically."""
-        card_w = 140
-        card_h = 170
+        card_w = 160
+        card_h = 240
         card_gap = 22
         total_cards_w = len(self.cards) * card_w + (len(self.cards) - 1) * card_gap
 
@@ -122,7 +123,7 @@ class CharSelectScene:
         pygame.draw.rect(screen, border_col, rect, 3, border_radius=12)
 
         # Head sprite
-        head_size = 72
+        head_size = 60
         head = _get_head(ch.id, head_size)
         head_y = rect.y + 14
         if head:
@@ -136,12 +137,44 @@ class CharSelectScene:
                                 (rect.centerx - r, head_y, head_size, head_size), width=2)
 
         # Name
+        y_cursor = head_y + head_size + 10
         name = self.font_medium.render(ch.name, True, (255, 255, 255))
-        screen.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 96))
+        screen.blit(name, (rect.centerx - name.get_width() // 2, y_cursor))
+        y_cursor += name.get_height() + 6
+
+        # Ability name
+        ab_name = self.font_small.render(ch.ability_name, True, ch.color)
+        screen.blit(ab_name, (rect.centerx - ab_name.get_width() // 2, y_cursor))
+        y_cursor += ab_name.get_height() + 4
+
+        # Ability desc (tiny font, word-wrapped to card width)
+        desc_color = (160, 160, 175)
+        desc_lines = self._wrap_text(ch.ability_desc, self.font_tiny, rect.w - 16)
+        for line in desc_lines:
+            line_surf = self.font_tiny.render(line, True, desc_color)
+            screen.blit(line_surf, (rect.centerx - line_surf.get_width() // 2, y_cursor))
+            y_cursor += line_surf.get_height() + 2
 
         if selected:
             ready = self.font_small.render("SELECTED", True, (100, 255, 100))
-            screen.blit(ready, (rect.centerx - ready.get_width() // 2, rect.bottom - 24))
+            screen.blit(ready, (rect.centerx - ready.get_width() // 2, rect.bottom - 22))
+
+    def _wrap_text(self, text, font, max_width):
+        """Simple word wrap for descriptions."""
+        words = text.split()
+        lines = []
+        current = ""
+        for word in words:
+            test = current + (" " if current else "") + word
+            if font.size(test)[0] <= max_width:
+                current = test
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+        return lines if lines else [text]
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN:

@@ -26,3 +26,9 @@ PLAYER_SIZE = 48
 PLAYER_SPEED = 260
 PLAYER_HP = 100
 RESPAWN_TIME = 2.5
+KNOCKBACK_FORCE = 220
+
+# Ability charge
+CHARGE_PASSIVE = 8.0      # % per second
+CHARGE_DAMAGE = 0.15      # % charge gained per 1 damage dealt
+CHARGE_KILL_BONUS = 35.0  # % bonus on kill

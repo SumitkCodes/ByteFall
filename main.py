@@ -6,6 +6,10 @@ from scenes.menu import MenuScene
 
 def main():
     pygame.init()
+    try:
+        pygame.mixer.init()
+    except Exception as e:
+        print(f"[AUDIO] Mixer init failed: {e}")
     init()
     screen = pygame.display.get_surface()
     clock = pygame.time.Clock()

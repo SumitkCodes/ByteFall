@@ -52,7 +52,7 @@ def play_ability(ability_id: str, index: int = 0):
         "reverse_shell": ("reels/taj_reel_audio", 0.6),
         "directors_cut": ("reels/taj_reel_audio", 0.5),
         "open_bar": ("reels/taj_reel_audio", 0.5),
-        "chi_blast": ("reels/taj_reel_audio", 0.8),
+        "chi_blast": ("reels/isaak_chi_blast", 0.9),
         "truth_nuke": ("reels/taj_reel_audio", 0.8),
         "doomscroll": ("reels/taj_reel_audio", 0.9),
     }
