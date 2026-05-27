@@ -4,7 +4,7 @@ import math
 import random
 from dataclasses import dataclass
 from typing import Dict, Callable
-from config import PLAYER_SIZE, SCREEN_W, SCREEN_H
+from config import PLAYER_SIZE, SCREEN_W, SCREEN_H, RESPAWN_TIME
 
 
 @dataclass
@@ -238,7 +238,7 @@ def _isaak_fire(p, arena):
                     killer = arena.players.get(p.pid)
                     arena.mode.on_kill(killer, target, arena)
                     if arena.mode.on_death(target, arena):
-                        target.respawn_timer = arena.RESPAWN_TIME
+                        target.respawn_timer = RESPAWN_TIME
                     else:
                         target.respawn_timer = 999999
                 break
@@ -376,7 +376,7 @@ def _bailey_explode(p, arena, x, y):
                 killer = arena.players.get(p.pid)
                 arena.mode.on_kill(killer, target, arena)
                 if arena.mode.on_death(target, arena):
-                    target.respawn_timer = arena.RESPAWN_TIME
+                    target.respawn_timer = RESPAWN_TIME
                 else:
                     target.respawn_timer = 999999
 
@@ -546,7 +546,7 @@ def _taj_check_reel(p, arena, reel):
                 killer = arena.players.get(p.pid)
                 arena.mode.on_kill(killer, target, arena)
                 if arena.mode.on_death(target, arena):
-                    target.respawn_timer = arena.RESPAWN_TIME
+                    target.respawn_timer = RESPAWN_TIME
                 else:
                     target.respawn_timer = 999999
             # Hit effect
