@@ -42,8 +42,8 @@ class MapSelectScene:
                 if card["rect"].collidepoint(mx, my):
                     self.selected = card["id"]
                     self.running = False
-                    from scenes.host_arena import HostArena
-                    self.next_scene = HostArena(self.screen, self.clock, self.selected, self.char_id)
+                    from scenes.lobby import HostLobby
+                    self.next_scene = HostLobby(self.screen, self.clock, self.selected, self.char_id)
                     return
             if self.back_btn.collidepoint(mx, my):
                 self.running = False

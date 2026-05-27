@@ -53,8 +53,8 @@ class CharSelectScene:
             from scenes.map_select import MapSelectScene
             self.next_scene = MapSelectScene(self.screen, self.clock, char_id)
         else:
-            from scenes.client_arena import ClientArena
-            self.next_scene = ClientArena(self.screen, self.clock, self.host_ip, char_id)
+            from scenes.lobby import ClientLobby
+            self.next_scene = ClientLobby(self.screen, self.clock, self.host_ip, char_id)
 
     def draw(self):
         self.screen.fill((20, 20, 30))

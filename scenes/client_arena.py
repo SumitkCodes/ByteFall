@@ -6,17 +6,23 @@ from render import draw_arena, draw_pause_menu
 
 
 class ClientArena:
-    def __init__(self, screen, clock, host_ip: str, char_id: str = "sonny"):
+    def __init__(self, screen, clock, host_ip: str = None, char_id: str = "sonny",
+                 existing_net=None, existing_pid=None):
         self.screen = screen
         self.clock = clock
         self.running = True
         self.char_id = char_id
 
-        self.net = ClientNet(host_ip)
-        self.net.join(char_id)
+        if existing_net:
+            self.net = existing_net
+            self.my_pid = existing_pid
+            self.connected = existing_pid is not None
+        else:
+            self.net = ClientNet(host_ip)
+            self.net.join(char_id)
+            self.my_pid = None
+            self.connected = False
         self.state = None
-        self.my_pid = None
-        self.connected = False
 
         # Pause menu
         self.paused = False

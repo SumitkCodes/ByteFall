@@ -13,7 +13,8 @@ from render import draw_arena, draw_pause_menu
 
 
 class HostArena:
-    def __init__(self, screen, clock, map_id: str = "warehouse", char_id: str = "sonny"):
+    def __init__(self, screen, clock, map_id: str = "warehouse", char_id: str = "sonny",
+                 existing_net=None, existing_players=None):
         self.screen = screen
         self.clock = clock
         self.running = True
@@ -24,8 +25,16 @@ class HostArena:
         from core.characters import get_character
         char = get_character(char_id)
 
-        self.net = HostNet()
-        self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id)}
+        if existing_net:
+            self.net = existing_net
+            self.players = existing_players or {0: Player(0, *self.map.spawns[0], char.color, char_id)}
+            for p in self.players.values():
+                p.alive = True
+                p.hp = p.max_hp
+                p.x, p.y = self.map.spawns[p.pid % len(self.map.spawns)]
+        else:
+            self.net = HostNet()
+            self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id)}
         self.bullets = []
         self.next_bid = 1
 
