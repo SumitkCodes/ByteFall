@@ -33,6 +33,7 @@ def _sonny_activate(p, arena):
 
     if nearest and nearest_dist < 600:
         nearest.inverted = True
+        nearest.aim_inverted = True
         nearest.invert_timer = 4.0
         # Cinematic: circuit line + glitch particles
         arena.vfx.append({
@@ -429,12 +430,11 @@ def _bailey_explode(p, arena, x, y):
     from core.sounds import play_truth_nuke
     play_truth_nuke()
 
-    # Meme text overlay for all players
+    # Full-screen image flash + fade to black for all players except Bailey
     arena.vfx.append({
-        "type": "meme_text",
-        "text": "TRUTH NUKE",
-        "life": 1.8, "max_life": 1.8,
-        "color": (255, 255, 255),
+        "type": "truth_nuke_flash",
+        "owner": p.pid,
+        "life": 1.2, "max_life": 1.2,
     })
 
     radius = 150
@@ -462,20 +462,15 @@ def _bailey_explode(p, arena, x, y):
 
     # Screen shake
     arena.shake = {"intensity": 15, "decay": 25, "life": 0.5}
-    # Explosion VFX
+    # Explosion VFX (brief fireball, drawn over players)
     arena.vfx.append({
         "type": "explosion",
         "x": x, "y": y,
-        "radius": radius,
-        "life": 0.5, "max_life": 0.5,
+        "radius": radius * 0.6,
+        "life": 0.25, "max_life": 0.25,
         "color": (255, 80, 30),
     })
-    arena.vfx.append({
-        "type": "flash",
-        "color": (255, 200, 150),
-        "life": 0.2, "max_life": 0.2,
-        "intensity": 0.7,
-    })
+    # Built-in flash is now part of truth_nuke_flash drawing
     # Explosion particles
     for _ in range(40):
         angle = random.random() * math.pi * 2
@@ -489,12 +484,12 @@ def _bailey_explode(p, arena, x, y):
             "color": random.choice([(255, 100, 30), (255, 200, 50), (255, 80, 20)]),
             "size": random.randint(3, 7),
         })
-    # Ground scorch
+    # Ground scorch (small, dark, under players)
     arena.ground_decals.append({
         "x": x, "y": y,
-        "radius": radius * 0.7,
-        "color": (60, 30, 10),
-        "life": 3.0, "max_life": 3.0,
+        "radius": radius * 0.35,
+        "color": (30, 15, 6),
+        "life": 2.0, "max_life": 2.0,
     })
 
 

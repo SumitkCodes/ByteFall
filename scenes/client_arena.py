@@ -91,6 +91,8 @@ class ClientArena:
                 "m": [mx, my],
                 "f": fire,
                 "u": keys[pygame.K_e],
+                "r": keys[pygame.K_r],
+                "sp": keys[pygame.K_SPACE],
             })
 
             # Footsteps (local player, based on input + alive state from server)

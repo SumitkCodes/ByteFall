@@ -30,7 +30,7 @@ class ClientNet:
         packets = []
         while True:
             try:
-                data, _ = self.sock.recvfrom(4096)
+                data, _ = self.sock.recvfrom(8192)
                 packets.append(data)
             except BlockingIOError:
                 break

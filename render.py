@@ -22,6 +22,9 @@ _head_cache = {}  # (char_id, size) -> surface
 _ult_head_cache = {}  # (char_id, size) -> surface for ult sprites
 _popcorn_orig = None
 _popcorn_cache = {}  # size -> surface
+_boat_orig = None
+_boat_cache = {}  # angle_deg -> surface
+_truth_nuke_img = None
 
 
 def _load_glock():
@@ -100,6 +103,44 @@ def _get_ult_head(char_id: str, size: int = 32):
         return _ult_head_cache[key]
 
 
+def _load_boat():
+    global _boat_orig
+    if _boat_orig is None:
+        path = asset_path("boat.png")
+        if os.path.exists(path):
+            _boat_orig = pygame.image.load(path).convert_alpha()
+        else:
+            _boat_orig = None
+    return _boat_orig
+
+
+def _get_rotated_boat(angle_degrees: float, target_width: int):
+    orig = _load_boat()
+    if orig is None:
+        return None
+    key = (round(angle_degrees), target_width)
+    if key in _boat_cache:
+        return _boat_cache[key]
+    # Scale to target width while keeping aspect ratio
+    ratio = target_width / orig.get_width()
+    target_h = int(orig.get_height() * ratio)
+    scaled = pygame.transform.scale(orig, (target_width, target_h))
+    rotated = pygame.transform.rotate(scaled, angle_degrees)
+    _boat_cache[key] = rotated
+    return rotated
+
+
+def _load_truth_nuke_img():
+    global _truth_nuke_img
+    if _truth_nuke_img is None:
+        path = asset_path("truth_nuke.png")
+        if os.path.exists(path):
+            _truth_nuke_img = pygame.image.load(path).convert_alpha()
+        else:
+            _truth_nuke_img = None
+    return _truth_nuke_img
+
+
 def _load_popcorn(size: int = 24):
     global _popcorn_orig
     if _popcorn_orig is None:
@@ -144,7 +185,7 @@ def draw_bg(screen, wall_rects: list):
 def draw_ground_decals(screen, decals: list):
     for d in decals:
         life_ratio = max(0, d["life"] / d["max_life"]) if d.get("max_life") else 0
-        alpha = int(150 * life_ratio)
+        alpha = int(90 * life_ratio)
         color = d.get("color", (100, 100, 100))
         r = d.get("radius", 20)
         x, y = d["x"], d["y"]
@@ -259,7 +300,7 @@ def draw_bombs(screen, bombs: list):
         screen.blit(surf, (x - 10, y - 5))
 
 
-def draw_players(screen, players_state: dict):
+def draw_players(screen, players_state: dict, local_pid=None):
     _, _, small_font = _fonts()
     for pid_str, p in players_state.items():
         if not p.get("al", True):
@@ -279,23 +320,25 @@ def draw_players(screen, players_state: dict):
         is_ult = p.get("us", False)
         is_boating = p.get("ua", False) and p.get("ab") == "open_bar" and p.get("ud", {}).get("phase") == "boating"
 
-        # Draw inflatable dinghy hull (behind head)
+        # Draw boat sprite (behind head)
         if is_boating:
-            bw = PLAYER_SIZE * 2.2
-            bh = PLAYER_SIZE * 1.6
-            dx = int(x - bw // 2)
-            dy_ = int(draw_y - bh // 2)
-            # Main tube
-            pygame.draw.ellipse(screen, (0, 160, 220), (dx, dy_, int(bw), int(bh)))
-            pygame.draw.ellipse(screen, (0, 120, 180), (dx, dy_, int(bw), int(bh)), 3)
-            # Inner floor
-            fw, fh = int(bw * 0.6), int(bh * 0.5)
-            pygame.draw.ellipse(screen, (80, 80, 90), (int(x - fw // 2), int(draw_y + 2), fw, fh))
-            # Highlight stripe
-            hw, hh = int(bw * 0.8), int(bh * 0.3)
-            pygame.draw.ellipse(screen, (120, 220, 255), (int(x - hw // 2), int(draw_y - bh * 0.25), hw, hh))
-            # Outboard motor
-            pygame.draw.rect(screen, (50, 50, 60), (int(x + bw * 0.3), int(draw_y - 6), 12, 14), border_radius=3)
+            boat_w = int(PLAYER_SIZE * 2.8)
+            boat = _get_rotated_boat(-math.degrees(angle), boat_w)
+            if boat:
+                # Offset Finn slightly toward the back so he looks like he's riding it
+                offset_dist = PLAYER_SIZE * 0.15
+                bx = x - math.cos(angle) * offset_dist
+                by = draw_y - math.sin(angle) * offset_dist
+                boat_rect = boat.get_rect(center=(bx, by))
+                screen.blit(boat, boat_rect)
+            else:
+                # Fallback: drawn dinghy
+                bw = PLAYER_SIZE * 2.2
+                bh = PLAYER_SIZE * 1.6
+                dx = int(x - bw // 2)
+                dy_ = int(draw_y - bh // 2)
+                pygame.draw.ellipse(screen, (0, 160, 220), (dx, dy_, int(bw), int(bh)))
+                pygame.draw.ellipse(screen, (0, 120, 180), (dx, dy_, int(bw), int(bh)), 3)
 
         # Base head sprite (normal size — drawn UNDER all HUD)
         if not is_ult:
@@ -347,6 +390,15 @@ def draw_players(screen, players_state: dict):
             ey = draw_y + math.sin(angle) * 22
             pygame.draw.line(screen, (255, 255, 255), (x, draw_y), (ex, ey), 3)
 
+        # Self-highlight ring
+        if pid_str == str(local_pid):
+            glow_r = r + 8
+            pulse = 0.7 + 0.3 * abs(math.sin(pygame.time.get_ticks() / 300))
+            alpha = int(40 * pulse)
+            surf = pygame.Surface((glow_r * 2 + 4, glow_r * 2 + 4), pygame.SRCALPHA)
+            pygame.draw.ellipse(surf, (*color[:3], alpha), (0, 0, glow_r * 2 + 4, glow_r * 2 + 4), 3)
+            screen.blit(surf, (x - glow_r - 2, draw_y - glow_r - 2))
+
         # Spawn protection shimmer
         spawn_t = p.get("sp", 0)
         if spawn_t > 0:
@@ -372,6 +424,10 @@ def draw_players(screen, players_state: dict):
         hp_ratio = max(0, hp) / 100
         pygame.draw.rect(screen, (200, 0, 0), (x - r, draw_y - r - 10, PLAYER_SIZE, 5))
         pygame.draw.rect(screen, (0, 220, 0), (x - r, draw_y - r - 10, int(PLAYER_SIZE * hp_ratio), 5))
+
+        # Reload bar
+        if p.get("rl", False):
+            draw_reload_bar(screen, x, draw_y, p.get("rprog", 0.0), width=PLAYER_SIZE)
 
         # Label (username)
         uname = p.get("n", f"P{pid_str}")
@@ -408,6 +464,14 @@ def draw_bullets(screen, bullets_state: list):
                 pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
         else:
             pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
+
+        # Bullet tracer (short line behind bullet)
+        speed = math.hypot(b.get("vx", 0), b.get("vy", 0))
+        if speed > 0:
+            trail_len = min(radius * 4, 18)
+            tx = bx - (b.get("vx", 0) / speed) * trail_len
+            ty = by - (b.get("vy", 0) / speed) * trail_len
+            pygame.draw.line(screen, color, (bx, by), (tx, ty), max(1, radius - 1))
 
         # Light trail for Jacob's Director's Cut
         if b.get("trail", False):
@@ -486,7 +550,7 @@ def draw_reels(screen, reels: list):
                 screen.blit(head, hr)
 
 
-def draw_vfx(screen, vfx_list: list):
+def draw_vfx(screen, vfx_list: list, local_pid=None):
     for v in vfx_list:
         vtype = v.get("type")
         life_ratio = max(0, v["life"] / v["max_life"]) if v.get("max_life") else 0
@@ -623,20 +687,6 @@ def draw_vfx(screen, vfx_list: list):
             pygame.draw.line(surf, (*color[:3], alpha), (cx, cy - r - 8), (cx, cy + r + 8), 2)
             screen.blit(surf, (x - size, y - size))
 
-        elif vtype == "meme_text":
-            text = v.get("text", "TRUTH NUKE")
-            color = v.get("color", (255, 255, 255))
-            alpha = int(255 * life_ratio)
-            font = pygame.font.Font(None, 140)
-            txt = font.render(text, True, color)
-            txt.set_alpha(alpha)
-            rect = txt.get_rect(center=(SCREEN_W // 2, SCREEN_H // 2))
-            outline = font.render(text, True, (0, 0, 0))
-            outline.set_alpha(alpha)
-            for ox, oy in [(-4,0),(4,0),(0,-4),(0,4),(-4,-4),(4,4),(-4,4),(4,-4),(-2,0),(2,0),(0,-2),(0,2)]:
-                screen.blit(outline, rect.move(ox, oy))
-            screen.blit(txt, rect)
-
         elif vtype == "aim_line":
             x, y = v["x"], v["y"]
             angle = v["angle"]
@@ -653,6 +703,24 @@ def draw_vfx(screen, vfx_list: list):
                 pygame.draw.circle(surf, (*color[:3], alpha + 50), (int(sx), int(sy)), 2)
             screen.blit(surf, (0, 0))
 
+        elif vtype == "muzzle_flash":
+            x, y = v["x"], v["y"]
+            angle = v.get("angle", 0)
+            alpha = int(255 * life_ratio)
+            # Bright cone
+            surf = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+            length = 28
+            w = 12
+            tip_x = x + math.cos(angle) * length
+            tip_y = y + math.sin(angle) * length
+            perp = angle + math.pi / 2
+            p1 = (x + math.cos(perp) * w * 0.5, y + math.sin(perp) * w * 0.5)
+            p2 = (x - math.cos(perp) * w * 0.5, y - math.sin(perp) * w * 0.5)
+            pygame.draw.polygon(surf, (255, 255, 200, alpha), [(tip_x, tip_y), p1, p2])
+            # Core bright spot
+            pygame.draw.circle(surf, (255, 255, 255, alpha), (int(x), int(y)), 5)
+            screen.blit(surf, (0, 0))
+
         elif vtype == "join_popup":
             name = v.get("name", "Player")
             color = v.get("color", (255, 255, 255))
@@ -662,6 +730,136 @@ def draw_vfx(screen, vfx_list: list):
             txt.set_alpha(alpha)
             y = 80 + int((1 - life_ratio) * 30)
             screen.blit(txt, (SCREEN_W // 2 - txt.get_width() // 2, y))
+
+
+def draw_reload_bar(screen, x: float, y: float, progress: float, width: int = 40):
+    """Draw a small reload progress bar under the player."""
+    h = 4
+    bw = width
+    bh = h
+    bx = int(x - bw // 2)
+    by = int(y + PLAYER_SIZE // 2 + 4)
+    pygame.draw.rect(screen, (60, 60, 60), (bx, by, bw, bh), border_radius=2)
+    if progress > 0:
+        pygame.draw.rect(screen, (255, 200, 50), (bx, by, int(bw * progress), bh), border_radius=2)
+
+
+def draw_truth_nuke_flash(screen, vfx_list: list, local_pid=None):
+    """Draw full-screen truth nuke image + fade on top of everything."""
+    for v in vfx_list:
+        if v.get("type") != "truth_nuke_flash":
+            continue
+        owner = v.get("owner")
+        life = v.get("life", 0)
+        max_life = v.get("max_life", 1.2)
+        if life <= 0:
+            continue
+        elapsed = max_life - life
+
+        # Everyone gets a brief bright white impact flash
+        if elapsed < 0.15:
+            flash_alpha = int(255 * (1 - elapsed / 0.15))
+            flash = pygame.Surface((SCREEN_W, SCREEN_H))
+            flash.set_alpha(flash_alpha)
+            flash.fill((255, 255, 255))
+            screen.blit(flash, (0, 0))
+
+        # Only non-owner players get the image + fade
+        if local_pid is not None and owner == local_pid:
+            continue
+
+        # Draw the image with a smooth alpha fade
+        img = _load_truth_nuke_img()
+        if img:
+            iw, ih = img.get_size()
+            scale = max(SCREEN_W / iw, SCREEN_H / ih)
+            scaled = pygame.transform.scale(img, (int(iw * scale), int(ih * scale)))
+            rect = scaled.get_rect(center=(SCREEN_W // 2, SCREEN_H // 2))
+
+            # Image fades from full opacity down to 0 over 0.15s -> 1.0s
+            img_fade_start = 0.15
+            img_fade_end = 1.0
+            if elapsed < img_fade_start:
+                img_alpha = 255
+            elif elapsed < img_fade_end:
+                t = (elapsed - img_fade_start) / (img_fade_end - img_fade_start)
+                img_alpha = int(255 * (1 - t))
+            else:
+                img_alpha = 0
+
+            if img_alpha > 0:
+                scaled.set_alpha(img_alpha)
+                screen.blit(scaled, rect)
+        else:
+            # Fallback: giant red text so something is always visible
+            large = _fonts()[0]
+            txt = large.render("TRUTH NUKE", True, (255, 0, 0))
+            screen.blit(txt, (SCREEN_W // 2 - txt.get_width() // 2, SCREEN_H // 2 - txt.get_height() // 2))
+
+        # Smooth fade to black — starts at 0.2s, fully black by 1.0s
+        black_start = 0.2
+        black_end = 1.0
+        if elapsed > black_start:
+            t = min(1.0, (elapsed - black_start) / (black_end - black_start))
+            # Smoothstep ease-in for cleaner feel
+            fade = t * t * (3 - 2 * t)
+            overlay = pygame.Surface((SCREEN_W, SCREEN_H))
+            overlay.set_alpha(int(255 * fade))
+            overlay.fill((0, 0, 0))
+            screen.blit(overlay, (0, 0))
+
+
+def draw_death_screen(screen, players_state: dict, local_pid, respawn_timer: float):
+    """Show killer info and fade to black as respawn approaches."""
+    me = players_state.get(str(local_pid))
+    if not me or me.get("al", True):
+        return
+    rt = respawn_timer
+    if rt <= 0 or rt > 10:
+        return
+
+    max_rt = 2.5  # RESPAWN_TIME
+    fade = min(1.0, rt / max_rt)
+    alpha = int(200 * fade)
+
+    # Dark overlay
+    overlay = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+    overlay.fill((10, 10, 15, alpha))
+    screen.blit(overlay, (0, 0))
+
+    large, medium, small = _fonts()
+
+    # Killer info
+    killer_pid = me.get("lk", -1)
+    killer = players_state.get(str(killer_pid))
+    if killer:
+        char_id = killer.get("ch", "mate1")
+        name = killer.get("n", "Unknown")
+        head = _get_head(char_id, 96)
+        if head:
+            hr = head.get_rect(center=(SCREEN_W // 2, SCREEN_H // 2 - 40))
+            screen.blit(head, hr)
+        else:
+            pygame.draw.ellipse(screen, tuple(killer.get("c", (255, 255, 255))), (SCREEN_W // 2 - 48, SCREEN_H // 2 - 88, 96, 96))
+
+        # Name
+        name_txt = large.render(name, True, (255, 80, 80))
+        name_txt.set_alpha(int(255 * fade))
+        screen.blit(name_txt, (SCREEN_W // 2 - name_txt.get_width() // 2, SCREEN_H // 2 + 30))
+
+    # Weapon
+    weapon_name = "Glock"
+    if killer:
+        weapon_name = killer.get("w", "glock").upper()
+    wep_txt = medium.render(f"Killed by {weapon_name}", True, (200, 200, 200))
+    wep_txt.set_alpha(int(255 * fade))
+    screen.blit(wep_txt, (SCREEN_W // 2 - wep_txt.get_width() // 2, SCREEN_H // 2 + 80))
+
+    # Respawn countdown
+    if rt > 0 and rt < 10:
+        cd_txt = small.render(f"Respawning in {rt:.1f}s...", True, (160, 160, 160))
+        cd_txt.set_alpha(int(255 * fade))
+        screen.blit(cd_txt, (SCREEN_W // 2 - cd_txt.get_width() // 2, SCREEN_H // 2 + 120))
 
 
 def draw_ability_popup(screen, popup: dict):
@@ -687,7 +885,7 @@ def draw_ability_popup(screen, popup: dict):
 
 def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", players_state=None):
     _, medium, small_font = _fonts()
-    hint = small_font.render("WASD move | Mouse aim | Click shoot | E ability | ESC menu", True, (160, 160, 160))
+    hint = small_font.render("WASD move | Mouse aim | Click shoot | E ability | R reload | Space dash | ESC menu", True, (160, 160, 160))
     screen.blit(hint, (12, 12))
     if local_pid is not None:
         col = PLAYER_COLORS[local_pid % len(PLAYER_COLORS)]
@@ -698,6 +896,16 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", play
                 me_name = me.get("n", me_name)
         you = small_font.render(f"You: {me_name}", True, col)
         screen.blit(you, (12, 38))
+        # Ammo counter
+        me = players_state.get(str(local_pid))
+        if me:
+            ammo = me.get("ammo", 0)
+            reloading = me.get("rl", False)
+            if reloading:
+                ammo_txt = small_font.render("RELOADING...", True, (255, 200, 50))
+            else:
+                ammo_txt = small_font.render(f"Ammo: {ammo}", True, (200, 200, 200))
+            screen.blit(ammo_txt, (12, 62))
     if mode_name:
         mn = small_font.render(f"{mode_name}", True, (200, 200, 255))
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 12))
@@ -766,6 +974,17 @@ def draw_scoreboard(screen, players_state: dict, y_start: int = 42):
 def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
                damage_numbers=None, flash_intensity=0.0):
     wall_rects = state.get("map", {}).get("walls", []) if state else []
+    # Fallback: load walls from map registry if host stopped sending them
+    if not wall_rects and state:
+        map_id = state.get("map", {}).get("id", "")
+        if map_id:
+            from core.maps import get_map
+            try:
+                m = get_map(map_id)
+                if m:
+                    wall_rects = m.walls
+            except Exception:
+                pass
 
     # Compute screen shake
     shake_x, shake_y = 0, 0
@@ -796,7 +1015,7 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
         _draw_trajectory(world, me["x"], me["y"], me["a"], wall_rects)
 
     # Players
-    draw_players(world, state.get("p", {}))
+    draw_players(world, state.get("p", {}), local_pid)
 
     # Projectiles
     draw_bullets(world, state.get("b", []))
@@ -807,7 +1026,7 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
 
     # VFX layer
     if state.get("vfx"):
-        draw_vfx(world, state["vfx"])
+        draw_vfx(world, state["vfx"], local_pid)
 
     # Particles
     if state.get("particles"):
@@ -851,6 +1070,10 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
                 pygame.draw.rect(screen, (40, 40, 40), (x + 10, 5, 8, 8))
                 pygame.draw.rect(screen, (40, 40, 40), (x + 10, SCREEN_H - 20, 8, 8))
 
+    # Death screen overlay (no shake)
+    if me and not me.get("al", True):
+        draw_death_screen(screen, state.get("p", {}), local_pid, me.get("rt", 0.0))
+
     # HUD layer (no shake)
     map_name = state.get("map", {}).get("name", "")
     timer = state.get("timer")
@@ -862,6 +1085,10 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
         draw_hit_flash(screen, flash_intensity)
     if state.get("ability_popup"):
         draw_ability_popup(screen, state["ability_popup"])
+
+    # Truth nuke full-screen flash (drawn on top of everything)
+    if state.get("vfx"):
+        draw_truth_nuke_flash(screen, state["vfx"], local_pid)
 
 
 # ---------------------------------------------------------------------------

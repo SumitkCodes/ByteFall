@@ -12,6 +12,10 @@ class Weapon:
     spread: float = 0.0  # degrees of random inaccuracy (0 = perfect)
     pellets: int = 1     # 1 for single projectile, >1 for shotgun style
     pierce: bool = False # if True, bullet passes through players
+    # Ammo
+    ammo: int = 0        # 0 = infinite
+    max_ammo: int = 0
+    reload_time: float = 0.0
     # Visual
     bullet_radius: int = 4
     bullet_color: tuple = (255, 255, 50)
@@ -26,6 +30,9 @@ WEAPONS: Dict[str, Weapon] = {
         damage=25,
         bullet_speed=720,
         bullet_life=2.0,
+        ammo=17,
+        max_ammo=17,
+        reload_time=1.2,
         sprite="glock.png",
     ),
 }

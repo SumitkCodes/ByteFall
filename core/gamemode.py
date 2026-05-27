@@ -61,7 +61,8 @@ class GameMode:
     # ------------------------------------------------------------------
     def on_kill(self, killer, victim, host_arena):
         """Called when one player kills another."""
-        pass
+        if killer and victim:
+            victim.last_killer_pid = killer.pid
 
     def on_death(self, player, host_arena) -> bool:
         """Return True if player should respawn, False if not."""

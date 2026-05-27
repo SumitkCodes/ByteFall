@@ -1,6 +1,7 @@
 import pygame
 import math
 from config import PLAYER_SIZE, PLAYER_HP
+from core.weapon import WEAPONS
 
 
 class Player:
@@ -13,11 +14,18 @@ class Player:
         "kb_x", "kb_y",
         "charge", "ult_active", "ult_timer", "ult_data",
         "inverted", "invert_timer",
+        "aim_inverted",
         "marked", "mark_timer",
         "ability_id",
         "ult_sprite",  # for Isaak meditation swap
         "spawn_timer",  # spawn protection timer
         "name",
+        # Reload
+        "ammo", "reloading", "reload_timer",
+        # Dash
+        "dash_cooldown",
+        # Death screen
+        "last_killer_pid",
     )
 
     def __init__(self, pid: int, x: float, y: float, color: tuple, char_id: str = "mate1"):
@@ -44,12 +52,18 @@ class Player:
         self.ult_data = {}
         self.inverted = False
         self.invert_timer = 0.0
+        self.aim_inverted = False
         self.marked = False
         self.mark_timer = 0.0
         self.ability_id = ""
         self.ult_sprite = False
         self.spawn_timer = 0.0
         self.name = "Player"
+        self.ammo = 0
+        self.reloading = False
+        self.reload_timer = 0.0
+        self.dash_cooldown = 0.0
+        self.last_killer_pid = -1
 
     def rect(self) -> pygame.Rect:
         r = PLAYER_SIZE // 2
@@ -75,11 +89,18 @@ class Player:
             "ua": self.ult_active,
             "ud": self.ult_data,
             "inv": self.inverted,
+            "ai": self.aim_inverted,
             "mk": self.marked,
             "ab": self.ability_id,
             "us": self.ult_sprite,
             "sp": round(self.spawn_timer, 2),
             "n": self.name,
+            "ammo": self.ammo,
+            "rl": self.reloading,
+            "rlt": round(self.reload_timer, 2),
+            "dc": round(self.dash_cooldown, 2),
+            "lk": self.last_killer_pid,
+            "rprog": round(1.0 - self.reload_timer / WEAPONS.get(self.weapon_id, WEAPONS["glock"]).reload_time, 2) if self.reloading else 0.0,
         }
 
     @classmethod
@@ -106,11 +127,17 @@ class Player:
         p.ult_active = data.get("ua", False)
         p.ult_data = data.get("ud", {})
         p.inverted = data.get("inv", False)
+        p.aim_inverted = data.get("ai", False)
         p.marked = data.get("mk", False)
         p.ability_id = data.get("ab", "")
         p.ult_sprite = data.get("us", False)
         p.spawn_timer = data.get("sp", 0.0)
         p.name = data.get("n", "Player")
+        p.ammo = data.get("ammo", 0)
+        p.reloading = data.get("rl", False)
+        p.reload_timer = data.get("rlt", 0.0)
+        p.dash_cooldown = data.get("dc", 0.0)
+        p.last_killer_pid = data.get("lk", -1)
         return p
 
 

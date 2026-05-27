@@ -11,6 +11,7 @@ class HostNet:
 
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("0.0.0.0", PORT))
         self.sock.setblocking(False)
         self.clients = {}   # pid -> (ip, port)
@@ -24,7 +25,7 @@ class HostNet:
         packets = []
         while True:
             try:
-                data, addr = self.sock.recvfrom(2048)
+                data, addr = self.sock.recvfrom(8192)
                 packets.append((data, addr))
             except BlockingIOError:
                 break

@@ -120,17 +120,30 @@ class MapSelectScene:
 
     def _layout(self, w, h):
         """Compute card positions dynamically."""
-        card_w = 340
-        card_h = 220
-        gap = 32
-        total_w = len(self.cards) * card_w + (len(self.cards) - 1) * gap
+        cols = 2
+        card_w = 290
+        card_h = 160
+        gap_x = 40
+        gap_y = 70
+        total_w = cols * card_w + (cols - 1) * gap_x
+        rows = (len(self.cards) + cols - 1) // cols
+        total_h = rows * card_h + (rows - 1) * gap_y
         start_x = w // 2 - total_w // 2
-        cy = h // 2 - 20
+        # Keep grid below title — reserve 150px at top for title + gap
+        start_y = max(150, (h - total_h) // 2)
 
         for i, card in enumerate(self.cards):
-            card["rect"] = pygame.Rect(start_x + i * (card_w + gap), cy - card_h // 2, card_w, card_h)
+            col = i % cols
+            row = i // cols
+            card["rect"] = pygame.Rect(
+                start_x + col * (card_w + gap_x),
+                start_y + row * (card_h + gap_y),
+                card_w, card_h
+            )
 
-        self.back_btn.center = (w // 2, cy + card_h // 2 + 70)
+        # Back button below the grid
+        grid_bottom = start_y + rows * (card_h + gap_y) - gap_y
+        self.back_btn.center = (w // 2, min(h - 35, grid_bottom + 55))
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -160,7 +173,7 @@ class MapSelectScene:
         title_text = "SELECT MAP"
         title_surf = self.font_large.render(title_text, True, (255, 255, 255))
         tx = w // 2 - title_surf.get_width() // 2
-        ty = h // 2 - 190
+        ty = 55
         for r in range(6, 0, -2):
             alpha = max(10, int(60 - r * 8))
             shadow = self.font_large.render(title_text, True, (0, 200, 230))
@@ -178,12 +191,12 @@ class MapSelectScene:
             # Map name below card
             name = self.font_medium.render(card["map"].name, True, (255, 255, 255))
             self.screen.blit(name,
-                (card["rect"].centerx - name.get_width() // 2, card["rect"].bottom + 12))
+                (card["rect"].centerx - name.get_width() // 2, card["rect"].bottom + 8))
 
             if hover:
                 hint = self.font_small.render("Click to host", True, (140, 180, 255))
                 self.screen.blit(hint,
-                    (card["rect"].centerx - hint.get_width() // 2, card["rect"].bottom + 38))
+                    (card["rect"].centerx - hint.get_width() // 2, card["rect"].bottom + 28))
 
         # Back button
         b_hover = self.back_btn.collidepoint(mx, my)

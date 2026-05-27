@@ -11,7 +11,7 @@ These make it feel like a real match instead of an endless sandbox.
 | **Win Timer** | ✅ Done | Deathmatch mode: 3:00 countdown. Timer hits zero → match ends. |
 | **Win Screen** | ✅ Done | Freeze gameplay. Show podium: 1st / 2nd / 3rd with character faces, final K/D, score. Buttons: *Play Again* / *Return to Menu*. |
 | **Configurable Game Settings** | 🔄 Partial | Host picks map + character. Deathmatch and Last-Man-Standing modes exist. Need in-lobby settings UI. |
-| **Death Screen** | 🔲 Planned | When you die, brief overlay shows your killer's face and the weapon (Glock). Fade out during respawn countdown. |
+| **Death Screen** | ✅ Done | When you die, brief overlay shows your killer's face and the weapon (Glock). Fade out during respawn countdown. |
 
 ## Phase 2: Networking & Multiplayer
 
@@ -39,11 +39,11 @@ These make shooting and getting shot feel satisfying and fair.
 | **Gunshot Sound** | ✅ Done | Generated `assets/gunshot.wav` — white noise with rapid decay. Plays on every fire at 35% volume. |
 | **Footstep Sound** | ✅ Done | Generated `assets/footstep.wav` — low thud. Plays every 0.32s while local player is moving. |
 | **Wall Collision Fix** | ✅ Done | Minimum-penetration-depth resolver prevents teleporting to wall corners when sliding. |
-| **Reload** | 🔲 Planned | Glock magazine (17 rounds). Reload key (`R`) or auto-reload when empty. 1.2s lockout with reload bar under player. Can't shoot while reloading. |
-| **Dash** | 🔲 Planned | Press `Space` for a quick burst of speed in the current movement direction. 0.3s cooldown. Brief trail effect. Can't shoot during dash. |
-| **Muzzle Flash** | 🔲 Backlog | Bright flash at barrel on fire. |
+| **Reload** | ✅ Done | Glock magazine (17 rounds). Reload key (`R`) or auto-reload when empty. 1.2s lockout with reload bar under player. Can't shoot while reloading. |
+| **Dash** | ✅ Done | Press `Space` for a quick burst of speed in the current movement direction. 0.3s cooldown. Brief trail effect. Can't shoot during dash. |
+| **Muzzle Flash** | ✅ Done | Bright flash at barrel on fire. |
 | **Shell Casings** | 🔲 Backlog | Tiny brass rectangles eject and fade. |
-| **Bullet Tracers** | 🔲 Backlog | Short line from barrel instead of dots. |
+| **Bullet Tracers** | ✅ Done | Short line from barrel instead of dots. |
 
 ## Phase 4: Character Abilities
 
@@ -69,8 +69,8 @@ Consistent visual language across all screens. Makes the game feel like a real p
 | **Map Select Redesign** | ✅ Done | Dark theme, mini map previews with spawn dots, hover glow, centered dynamic layout. |
 | **Lobby Redesign** | ✅ Done | Dark theme, player cards with ready-state glow, "START GAME" / "READY" toggle, centered dynamic layout, **usernames shown**. |
 | **Glock Above Charge Ring** | ✅ Done | Weapon sprite now renders on top of the ability charging arc so it's fully visible. |
-| **Death Screen** | 🔲 Planned | When you die, brief overlay shows your killer's face and the weapon (Glock). Fade out during respawn countdown. |
-| **Self-Highlight Ring** | 🔲 Backlog | Subtle glow under your own character so you never lose yourself in a team fight. |
+| **Death Screen** | ✅ Done | When you die, brief overlay shows your killer's face and the weapon (Glock). Fade out during respawn countdown. |
+| **Self-Highlight Ring** | ✅ Done | Subtle glow under your own character so you never lose yourself in a team fight. |
 
 ## Phase 6: Content
 
@@ -81,7 +81,7 @@ New stuff to play with.
 | **New Weapons** | 🔲 Backlog | SMG, Shotgun, Sniper — registry in `core/weapon.py` is ready for easy addition. |
 | **Weapon Pickups** | 🔲 Backlog | Walk over colored squares on map to swap guns. |
 | **Health Pickups** | 🔲 Backlog | Green crosses at fixed map locations. |
-| **More Maps** | 🔲 Backlog | Add entry to `core/maps.py`. 3 maps currently: Warehouse, Crossroads, The Arena. |
+| **More Maps** | ✅ Done | Added Gridlock map. 4 maps total: Warehouse, Crossroads, The Arena, Gridlock. |
 | **Custom Rules** | 🔲 Backlog | Headshots only, low gravity, infinite ammo modes. |
 
 ---

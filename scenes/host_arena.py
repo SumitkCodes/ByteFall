@@ -1,6 +1,7 @@
 import math
 import os
 import time
+import random
 import pygame
 from config import FPS, PLAYER_SIZE, PLAYER_SPEED, RESPAWN_TIME, PORT, KNOCKBACK_FORCE, CHARGE_PASSIVE, CHARGE_DAMAGE, CHARGE_KILL_BONUS
 from core.entities import Player, Bullet
@@ -162,6 +163,14 @@ class HostArena:
         p = self.players[pid]
         weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
 
+        # Reload or out of ammo
+        if p.reloading:
+            return
+        if weapon.max_ammo > 0 and p.ammo <= 0:
+            p.reloading = True
+            p.reload_timer = weapon.reload_time
+            return
+
         # Ability modifiers
         actual_angle = angle
         pierce_walls = False
@@ -220,6 +229,17 @@ class HostArena:
         p.cooldown = weapon.cooldown * cooldown_mult
         from core.sounds import play_gunshot
         play_gunshot()
+        if weapon.max_ammo > 0:
+            p.ammo -= 1
+        # Muzzle flash VFX
+        muzzle_x = p.x + math.cos(p.angle) * 28
+        muzzle_y = p.y + math.sin(p.angle) * 28
+        self.vfx.append({
+            "type": "muzzle_flash",
+            "x": muzzle_x, "y": muzzle_y,
+            "angle": p.angle,
+            "life": 0.05, "max_life": 0.05,
+        })
 
     def update(self, dt: float):
         self._check_timeouts()
@@ -241,6 +261,8 @@ class HostArena:
             "m": [mx, my],
             "f": pygame.mouse.get_pressed()[0],
             "u": keys[pygame.K_e],
+            "r": keys[pygame.K_r],
+            "sp": keys[pygame.K_SPACE],
         }
 
         # Update players
@@ -256,9 +278,15 @@ class HostArena:
                     p.ult_data = {}
                     p.inverted = False
                     p.invert_timer = 0.0
+                    p.aim_inverted = False
                     p.marked = False
                     p.mark_timer = 0.0
                     p.spawn_timer = 1.5
+                    p.ammo = WEAPONS.get(p.weapon_id, WEAPONS["glock"]).max_ammo
+                    p.reloading = False
+                    p.reload_timer = 0.0
+                    p.dash_cooldown = 0.0
+                    p.last_killer_pid = -1
                     p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
                 continue
 
@@ -293,10 +321,27 @@ class HostArena:
                 p.invert_timer -= dt
                 if p.invert_timer <= 0:
                     p.inverted = False
+                    p.aim_inverted = False
             if p.mark_timer > 0:
                 p.mark_timer -= dt
                 if p.mark_timer <= 0:
                     p.marked = False
+
+            # Reload timer
+            if p.reloading:
+                p.reload_timer -= dt
+                if p.reload_timer <= 0:
+                    p.reloading = False
+                    p.reload_timer = 0.0
+                    weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
+                    p.ammo = weapon.max_ammo
+
+            # Manual reload
+            if inp.get("r") and not p.reloading:
+                weapon = WEAPONS.get(p.weapon_id, WEAPONS["glock"])
+                if weapon.max_ammo > 0 and p.ammo < weapon.max_ammo:
+                    p.reloading = True
+                    p.reload_timer = weapon.reload_time
 
             # Movement
             k = inp.get("k", "")
@@ -321,9 +366,16 @@ class HostArena:
                 vx *= f
                 vy *= f
 
-            # Ability movement modifiers
+            # Dash activation
+            if inp.get("sp") and p.dash_cooldown <= 0 and (vx != 0 or vy != 0):
+                p.dash_cooldown = 0.3
+
+            # Ability + dash movement modifiers
             speed_mult = 1.0
             block_move = False
+            is_dashing = p.dash_cooldown > 0.15
+            if is_dashing:
+                speed_mult = 2.5
             if p.ult_active:
                 if p.ability_id == "truth_nuke" and p.ult_data.get("phase") == "aim":
                     block_move = True
@@ -340,13 +392,31 @@ class HostArena:
                 if vx != 0 or vy != 0:
                     is_moving = True
 
+            # Dash trail particles
+            if is_dashing and (vx != 0 or vy != 0):
+                for _ in range(2):
+                    self.particles.append({
+                        "x": p.x + random.uniform(-8, 8),
+                        "y": p.y + random.uniform(-8, 8),
+                        "vx": random.uniform(-40, 40),
+                        "vy": random.uniform(-40, 40),
+                        "life": random.uniform(0.1, 0.25),
+                        "max_life": 0.25,
+                        "color": (200, 220, 255),
+                        "size": random.randint(2, 4),
+                    })
+
             p.kb_x *= max(0, 1 - 12 * dt)
             p.kb_y *= max(0, 1 - 12 * dt)
             p.x, p.y = resolve_walls(p.x, p.y, PLAYER_SIZE, self.walls)
-            p.angle = math.atan2(m[1] - p.y, m[0] - p.x)
+            # Handle inverted aim (Sonny hack) — mouse aim 180° flipped
+            if p.aim_inverted:
+                p.angle = math.atan2(p.y - m[1], p.x - m[0])
+            else:
+                p.angle = math.atan2(m[1] - p.y, m[0] - p.x)
 
             # Shooting
-            can_fire = p.cooldown <= 0
+            can_fire = p.cooldown <= 0 and not p.reloading and not is_dashing
             if p.ult_active and p.ability_id == "open_bar" and p.ult_data.get("phase") == "boating":
                 can_fire = False
             if p.ult_active and p.ability_id == "chi_blast" and p.ult_data.get("phase") == "windup":
@@ -471,6 +541,7 @@ class HostArena:
 
                 if p.hp <= 0:
                     p.alive = False
+                    p.last_killer_pid = b.owner
                     killer = self.players.get(b.owner)
                     self.mode.on_kill(killer, p, self)
                     if self.mode.on_death(p, self):
@@ -508,8 +579,23 @@ class HostArena:
         state["hits"] = self.hits
         state["beams"] = self.beams
         state["reels"] = [r if isinstance(r, dict) else r.to_dict() for r in self.reels]
-        state["hack_packets"] = [hp.to_dict() for hp in self.hack_packets]
-        state["vfx"] = [dict(v) for v in self.vfx]
+        # Aggressively cap arrays so compressed UDP packet stays well under MTU
+        MAX_VFX = 12
+        MAX_PARTICLES = 15
+        MAX_DECALS = 8
+        MAX_BEAMS = 8
+        MAX_HACKS = 8
+        MAX_BULLETS = 20
+        MAX_HITS = 10
+        state["b"] = state["b"][-MAX_BULLETS:]
+        state["hits"] = self.hits[-MAX_HITS:]
+        state["hack_packets"] = [hp.to_dict() for hp in self.hack_packets[-MAX_HACKS:]]
+        state["vfx"] = [dict(v) for v in self.vfx[-MAX_VFX:]]
+        state["bombs"] = self.bombs[-4:]
+        state["particles"] = self.particles[-MAX_PARTICLES:]
+        state["shake"] = self.shake
+        state["ground_decals"] = self.ground_decals[-MAX_DECALS:]
+        state["screen_effect"] = self.screen_effect
         state["ability_popup"] = self.ability_popup
         if self.game_over_data:
             state["game_over"] = self.game_over_data
@@ -530,6 +616,11 @@ class HostArena:
         self.beams = []
         self.reels = []
         self.vfx = []
+        self.bombs = []
+        self.particles = []
+        self.ground_decals = []
+        self.shake = None
+        self.screen_effect = None
         self.ability_popup = None
         self.hits = []
         for pid, p in self.players.items():
@@ -547,6 +638,7 @@ class HostArena:
             p.ult_data = {}
             p.inverted = False
             p.invert_timer = 0.0
+            p.aim_inverted = False
             p.marked = False
             p.mark_timer = 0.0
             p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
@@ -624,6 +716,22 @@ class HostArena:
                 self.ability_popup["life"] -= dt
                 if self.ability_popup["life"] <= 0:
                     self.ability_popup = None
+
+            # Update particles
+            for p in self.particles:
+                p["life"] -= dt
+            self.particles = [p for p in self.particles if p["life"] > 0]
+
+            # Update ground decals
+            for d in self.ground_decals:
+                d["life"] -= dt
+            self.ground_decals = [d for d in self.ground_decals if d["life"] > 0]
+
+            # Update shake
+            if self.shake:
+                self.shake["life"] -= dt
+                if self.shake["life"] <= 0:
+                    self.shake = None
 
             self.draw()
 
