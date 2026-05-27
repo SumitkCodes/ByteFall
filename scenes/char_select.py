@@ -1,6 +1,7 @@
 import pygame
 from config import SCREEN_W, SCREEN_H, FPS
 from core.characters import character_list
+from core.display import handle_display_event
 from render import draw_char_card
 
 
@@ -88,6 +89,8 @@ class CharSelectScene:
                 if event.type == pygame.QUIT:
                     self.running = False
                     return None
+                if handle_display_event(event):
+                    self.screen = pygame.display.get_surface()
                 self.handle_event(event)
             self.draw()
             pygame.display.flip()

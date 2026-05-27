@@ -1,12 +1,13 @@
 import pygame
 import sys
+from core.display import init
 from scenes.menu import MenuScene
 
 
 def main():
     pygame.init()
-    screen = pygame.display.set_mode((1280, 720))
-    pygame.display.set_caption("LAN Arena")
+    init()
+    screen = pygame.display.get_surface()
     clock = pygame.time.Clock()
 
     scene = MenuScene(screen, clock)

@@ -2,6 +2,7 @@ import pygame
 from config import SCREEN_W, SCREEN_H, FPS
 from net.client import ClientNet
 from net.protocol import decode
+from core.display import handle_display_event
 from render import draw_arena, draw_pause_menu
 
 
@@ -23,6 +24,7 @@ class ClientArena:
             self.my_pid = None
             self.connected = False
         self.state = None
+        self._timeout_accum = 0.0
 
         # Pause menu
         self.paused = False
@@ -84,6 +86,16 @@ class ClientArena:
             t = font.render("Connecting...", True, (255, 255, 255))
             self.screen.blit(t, (SCREEN_W // 2 - t.get_width() // 2, SCREEN_H // 2 + 50))
 
+        if self.net.is_timed_out():
+            overlay = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 180))
+            self.screen.blit(overlay, (0, 0))
+            font = pygame.font.Font(None, 48)
+            t = font.render("Connection lost", True, (255, 80, 80))
+            self.screen.blit(t, (SCREEN_W // 2 - t.get_width() // 2, SCREEN_H // 2 - 30))
+            t2 = font.render("Returning to menu...", True, (200, 200, 200))
+            self.screen.blit(t2, (SCREEN_W // 2 - t2.get_width() // 2, SCREEN_H // 2 + 20))
+
         if is_over:
             mx, my = pygame.mouse.get_pos()
             from render import draw_win_screen
@@ -100,6 +112,8 @@ class ClientArena:
                 if event.type == pygame.QUIT:
                     self.running = False
                     return None
+                if handle_display_event(event):
+                    self.screen = pygame.display.get_surface()
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         self.paused = not self.paused
@@ -109,6 +123,16 @@ class ClientArena:
 
             self.handle_packets()
             self.update(dt)
+
+            if self.net.is_timed_out():
+                self._timeout_accum += dt
+                if self._timeout_accum > 3.0:
+                    self.running = False
+                    from scenes.menu import MenuScene
+                    self.next_scene = MenuScene(self.screen, self.clock)
+            else:
+                self._timeout_accum = 0.0
+
             self.draw()
             pygame.display.flip()
         return self.next_scene

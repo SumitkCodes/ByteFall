@@ -1,10 +1,11 @@
 import pygame
-from config import SCREEN_W, SCREEN_H, FPS
+from config import SCREEN_W, SCREEN_H, FPS, PORT
 from core.maps import get_map
 from core.characters import get_character
 from net.host import HostNet
 from net.client import ClientNet
 from net.protocol import decode, encode
+from core.display import handle_display_event
 from render import _get_head, _fonts
 
 
@@ -28,6 +29,10 @@ class HostLobby:
                 "color": char.color, "ready": True}
         }
         self.ready = {0: True}
+
+        from net.discovery import DiscoveryBeacon
+        self.beacon = DiscoveryBeacon(port=PORT)
+        self._update_beacon()
 
         self.font = pygame.font.Font(None, 44)
         self.medium = pygame.font.Font(None, 32)
@@ -62,6 +67,13 @@ class HostLobby:
                     self.players[pid]["ready"] = r
                     self._broadcast_lobby()
 
+    def _update_beacon(self):
+        self.beacon.set_extra(
+            map=self.map.name,
+            players=len(self.players),
+            mode="Deathmatch",
+        )
+
     def _broadcast_lobby(self):
         self.net.broadcast({
             "t": "lobby",
@@ -69,6 +81,7 @@ class HostLobby:
             "map": {"id": self.map_id, "name": self.map.name},
             "mode": "Deathmatch",
         })
+        self._update_beacon()
 
     def _all_ready(self) -> bool:
         return len(self.players) >= 1 and all(self.ready.values())
@@ -176,11 +189,15 @@ class HostLobby:
                 if event.type == pygame.QUIT:
                     self.running = False
                     return None
+                if handle_display_event(event):
+                    self.screen = pygame.display.get_surface()
                 if event.type == pygame.MOUSEBUTTONDOWN:
                     self._handle_click()
             self.handle_packets()
+            self.beacon.tick()
             self.draw()
             pygame.display.flip()
+        self.beacon.close()
         return self.next_scene
 
 
@@ -325,6 +342,8 @@ class ClientLobby:
                 if event.type == pygame.QUIT:
                     self.running = False
                     return None
+                if handle_display_event(event):
+                    self.screen = pygame.display.get_surface()
                 if event.type == pygame.MOUSEBUTTONDOWN:
                     self._handle_click()
             self.handle_packets()

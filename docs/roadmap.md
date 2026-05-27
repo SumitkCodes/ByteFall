@@ -8,12 +8,25 @@ These make it feel like a real match instead of an endless sandbox.
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| **Win Timer** | 🔲 Planned | Configurable match length (default 3:00). Visible countdown on HUD. Timer hits zero → match ends. |
-| **Configurable Game Settings** | 🔲 Planned | Host sets timer, score limit, friendly fire toggle, max players before starting the match. |
-| **Win Screen** | 🔲 Planned | Freeze gameplay. Show podium: 1st / 2nd / 3rd with character faces, final K/D, score. Buttons: *Play Again* / *Return to Menu*. |
+| **Win Timer** | ✅ Done | Deathmatch mode: 3:00 countdown. Timer hits zero → match ends. |
+| **Win Screen** | ✅ Done | Freeze gameplay. Show podium: 1st / 2nd / 3rd with character faces, final K/D, score. Buttons: *Play Again* / *Return to Menu*. |
+| **Configurable Game Settings** | 🔄 Partial | Host picks map + character. Deathmatch and Last-Man-Standing modes exist. Need in-lobby settings UI. |
 | **Death Screen** | 🔲 Planned | When you die, brief overlay shows your killer's face and the weapon (Glock). Fade out during respawn countdown. |
 
-## Phase 2: Combat Feel
+## Phase 2: Networking & Multiplayer
+
+The game only works if people can actually connect and stay connected.
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| **LAN Auto-Discovery** | ✅ Done | Host broadcasts beacons on UDP 5554. Clients click **SCAN LAN** to see a list of servers — no IP typing needed. Deduplicates across multiple network interfaces. |
+| **Connection Timeouts** | ✅ Done | Host auto-removes clients silent for >10s. Client detects lost connection and returns to menu after 3s. |
+| **State Broadcast Rate Limit** | ✅ Done | Host broadcasts at fixed 30 Hz instead of render frame rate. Cuts bandwidth in half. |
+| **Fullscreen & Resize** | ✅ Done | F11 toggles fullscreen. Window is resizable in windowed mode. |
+| **Local Multiplayer Test** | ✅ Done | `test_local.py` launches two offset windows for same-machine testing. |
+| **Dedicated Server** | 🔲 Backlog | Headless host mode for always-on servers. |
+
+## Phase 3: Combat Feel
 
 These make shooting and getting shot feel satisfying and fair.
 
@@ -24,9 +37,9 @@ These make shooting and getting shot feel satisfying and fair.
 | **Reload** | 🔲 Planned | Glock magazine (17 rounds). Reload key (`R`) or auto-reload when empty. 1.2s lockout with reload bar under player. Can't shoot while reloading. |
 | **Dash** | 🔲 Planned | Press `Space` for a quick burst of speed in the current movement direction. 0.3s cooldown. Brief trail effect. Can't shoot during dash. |
 
-## Phase 3: Juice & Polish
+## Phase 4: Juice & Polish
 
-Visual and audio feedback that makes the game feel tight. (Not in current roadmap — add after Phase 2.)
+Visual and audio feedback that makes the game feel tight. (Not in current roadmap — add after Phase 3.)
 
 | Feature | Status | Notes |
 |---------|--------|-------|
@@ -36,7 +49,7 @@ Visual and audio feedback that makes the game feel tight. (Not in current roadma
 | Bullet tracers | 🔲 Backlog | Short line from barrel instead of dots. |
 | Self-highlight ring | 🔲 Backlog | Subtle glow under your own character. |
 
-## Phase 4: Content
+## Phase 5: Content
 
 New stuff to play with. (Not in current roadmap.)
 
@@ -55,6 +68,6 @@ New stuff to play with. (Not in current roadmap.)
 | Icon | Meaning |
 |------|---------|
 | 🔲 Planned | Next to build. |
-| 🔄 In Progress | Currently being worked on. |
+| 🔄 In Progress / Partial | Partially done or actively being worked on. |
 | ✅ Done | Shipped. |
 | 🔲 Backlog | Good idea, not scheduled yet. |

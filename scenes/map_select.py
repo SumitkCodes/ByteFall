@@ -1,6 +1,7 @@
 import pygame
 from config import SCREEN_W, SCREEN_H, FPS
 from core.maps import MAPS
+from core.display import handle_display_event
 from render import draw_map_preview
 
 
@@ -91,6 +92,8 @@ class MapSelectScene:
                 if event.type == pygame.QUIT:
                     self.running = False
                     return None
+                if handle_display_event(event):
+                    self.screen = pygame.display.get_surface()
                 self.handle_event(event)
             self.draw()
             pygame.display.flip()

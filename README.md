@@ -27,15 +27,16 @@ LAN Arena is a top-down shooter that runs entirely over your local network. One 
 2. Click **HOST GAME**
 3. Pick your character
 4. Pick a map
-5. Tell your friends the IP shown at the bottom
+5. Your friends will see your game automatically when they **SCAN LAN**
 
 ### Join
 
 1. Run the same `.exe`
 2. Click **JOIN GAME**
-3. Type the host's IP (e.g. `192.168.1.5`)
-4. Pick your character
-5. Click **CONFIRM**
+3. Click **SCAN LAN** — your friend's game should appear
+4. Click the server to join (or type the IP manually if scanning fails)
+5. Pick your character
+6. Click **CONFIRM**
 
 ### Controls
 
@@ -155,6 +156,7 @@ Adding a new feature usually means touching only one file.
 - Make sure everyone is on the **same WiFi network**
 - Windows may block the first run — click **Allow** when the firewall prompt appears
 - If no prompt, manually allow `LANArena.exe` (or Python) through Windows Defender Firewall for **private networks**
+- Discovery uses UDP port **5554** and gameplay uses **5555** — both must be allowed
 - School/work WiFi may block UDP traffic between devices
 
 ### Game lags

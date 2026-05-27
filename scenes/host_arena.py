@@ -1,4 +1,5 @@
 import math
+import time
 import pygame
 from config import FPS, PLAYER_SIZE, PLAYER_SPEED, RESPAWN_TIME, PORT
 from core.entities import Player, Bullet
@@ -7,8 +8,10 @@ from core.utils import keys_to_str, get_ip
 from core.weapon import WEAPONS
 from core.maps import get_map
 from core.gamemode import get_mode
-from net.host import HostNet
+from net.host import HostNet, CLIENT_TIMEOUT
+from net.discovery import DiscoveryBeacon
 from net.protocol import decode, build_state
+from core.display import handle_display_event
 from render import draw_arena, draw_pause_menu
 
 
@@ -42,6 +45,14 @@ class HostArena:
         self.mode.setup(self)
 
         self.local_input = {"k": "", "m": [0, 0], "f": False}
+
+        # LAN discovery
+        self.beacon = DiscoveryBeacon(port=PORT)
+        self._update_beacon()
+
+        # Broadcast rate limiting (30 Hz)
+        self._broadcast_interval = 1.0 / 30.0
+        self._broadcast_accum = 0.0
 
         # Pause / game over
         self.paused = False
@@ -78,6 +89,22 @@ class HostArena:
                 if pid in self.net.inputs:
                     self.net.inputs[pid] = msg
 
+    def _check_timeouts(self):
+        now = time.time()
+        stale = [pid for pid, t in self.net.last_seen.items()
+                 if now - t > CLIENT_TIMEOUT]
+        for pid in stale:
+            self.net.remove_client(pid)
+            if pid in self.players:
+                del self.players[pid]
+
+    def _update_beacon(self):
+        self.beacon.set_extra(
+            map=self.map.name,
+            players=len(self.players),
+            mode=self.mode.name,
+        )
+
     # ------------------------------------------------------------------
     # Simulation
     # ------------------------------------------------------------------
@@ -103,6 +130,8 @@ class HostArena:
                 self._spawn_bullet(pid, off, weapon)
 
     def update(self, dt: float):
+        self._check_timeouts()
+
         if self.paused or not self.mode.running:
             return
 
@@ -272,6 +301,8 @@ class HostArena:
                 if event.type == pygame.QUIT:
                     self.running = False
                     return None
+                if handle_display_event(event):
+                    self.screen = pygame.display.get_surface()
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         self.paused = not self.paused
@@ -281,6 +312,14 @@ class HostArena:
             self.handle_packets()
             self.update(dt)
             self.draw()
-            self.net.broadcast(self._build_state())
+
+            self._broadcast_accum += dt
+            if self._broadcast_accum >= self._broadcast_interval:
+                self._broadcast_accum -= self._broadcast_interval
+                self.net.broadcast(self._build_state())
+
+            self.beacon.tick()
+            self._update_beacon()
             pygame.display.flip()
+        self.beacon.close()
         return self.next_scene
