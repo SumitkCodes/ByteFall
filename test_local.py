@@ -18,9 +18,11 @@ def main():
     # SDL respects this env var for window position (x,y)
     env_host = base_env.copy()
     env_host["SDL_VIDEO_WINDOW_POS"] = "100,50"
+    env_host["LANARENA_TEST"] = "1"
 
     env_client = base_env.copy()
     env_client["SDL_VIDEO_WINDOW_POS"] = "100,550"
+    env_client["LANARENA_TEST"] = "1"
 
     print("=" * 50)
     print("LAN Arena — Local Multiplayer Test")

@@ -1,4 +1,5 @@
 import math
+import os
 import time
 import pygame
 from config import FPS, PLAYER_SIZE, PLAYER_SPEED, RESPAWN_TIME, PORT, KNOCKBACK_FORCE, CHARGE_PASSIVE, CHARGE_DAMAGE, CHARGE_KILL_BONUS
@@ -55,11 +56,13 @@ class HostArena:
         self.screen_effect = None
         self.ability_popup = None
 
-        # Set ability IDs
+        # Set ability IDs and test-mode charge
         for p in self.players.values():
             from core.characters import get_character
             ch = get_character(p.char_id)
             p.ability_id = ch.ability_id
+            if os.environ.get("LANARENA_TEST"):
+                p.charge = 100.0
 
         self.mode = get_mode("deathmatch")
         self.mode.setup(self)
@@ -109,6 +112,8 @@ class HostArena:
                 self.players[pid] = Player(pid, sx, sy, char.color, char_id)
                 self.players[pid].ability_id = char.ability_id
                 self.players[pid].spawn_timer = 2.0
+                if os.environ.get("LANARENA_TEST"):
+                    self.players[pid].charge = 100.0
                 self.net.send(addr, {"t": "assign", "id": pid})
                 # Mid-game join: tell client to go straight to arena
                 self.net.send(addr, {"t": "start"})
@@ -249,7 +254,7 @@ class HostArena:
                 if p.respawn_timer <= 0 and self.mode.on_death(p, self):
                     p.alive = True
                     p.hp = p.max_hp
-                    p.charge = 0.0
+                    p.charge = 100.0 if os.environ.get("LANARENA_TEST") else 0.0
                     p.ult_active = False
                     p.ult_timer = 0.0
                     p.ult_data = {}
@@ -261,8 +266,11 @@ class HostArena:
                     p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
                 continue
 
-            # Passive charge
-            p.charge = min(100.0, p.charge + CHARGE_PASSIVE * dt)
+            # Passive charge (instant in test mode)
+            if os.environ.get("LANARENA_TEST"):
+                p.charge = 100.0
+            else:
+                p.charge = min(100.0, p.charge + CHARGE_PASSIVE * dt)
 
             # Spawn protection decay
             if p.spawn_timer > 0:
@@ -515,7 +523,7 @@ class HostArena:
             p.cooldown = 0.0
             p.kb_x = 0.0
             p.kb_y = 0.0
-            p.charge = 0.0
+            p.charge = 100.0 if os.environ.get("LANARENA_TEST") else 0.0
             p.ult_active = False
             p.ult_timer = 0.0
             p.ult_data = {}
