@@ -75,6 +75,7 @@ class Player:
             "inv": self.inverted,
             "mk": self.marked,
             "ab": self.ability_id,
+            "us": self.ult_sprite,
             "sp": round(self.spawn_timer, 2),
         }
 
@@ -104,6 +105,7 @@ class Player:
         p.inverted = data.get("inv", False)
         p.marked = data.get("mk", False)
         p.ability_id = data.get("ab", "")
+        p.ult_sprite = data.get("us", False)
         p.spawn_timer = data.get("sp", 0.0)
         return p
 
