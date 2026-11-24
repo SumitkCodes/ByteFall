@@ -1,6 +1,10 @@
 @echo off
-echo Building LAN Arena standalone executable...
-.venv\Scripts\pyinstaller --onefile --windowed main.py --name LANArena --add-data "assets;assets"
+echo Building BYTEFALL standalone executable...
+.venv\Scripts\pyinstaller --noconfirm --clean --onefile --windowed main.py --name BYTEFALL --add-data "assets;assets" --collect-submodules scenes --collect-submodules core --collect-submodules net
+if errorlevel 1 (
+  echo Build failed.
+  exit /b 1
+)
 echo.
-echo Build complete. Check the dist/ folder.
+echo Build complete: dist\BYTEFALL.exe
 pause

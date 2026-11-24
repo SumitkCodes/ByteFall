@@ -99,7 +99,7 @@ def _draw_map_preview(screen, rect, walls, spawns, selected=False, hover=False):
 # Map Select Scene
 # ---------------------------------------------------------------------------
 class MapSelectScene:
-    def __init__(self, screen, clock, char_id: str = "sonny", username: str = "Player"):
+    def __init__(self, screen, clock, char_id: str = "vector", username: str = "Player"):
         self.screen = screen
         self.clock = clock
         self.char_id = char_id
@@ -118,6 +118,7 @@ class MapSelectScene:
 
         self.back_btn = pygame.Rect(0, 0, 200, 48)
         self.selected = None
+        self.error = ""
         self.grid_offset = 0.0
         self._pulse = 0.0
 
@@ -216,15 +217,25 @@ class MapSelectScene:
                     if card["id"] == "__generate__":
                         self._enter_generator_mode()
                         return
-                    self.selected = card["id"]
-                    self.running = False
-                    from scenes.lobby import HostLobby
-                    self.next_scene = HostLobby(self.screen, self.clock, self.selected, self.char_id, self.username)
+                    self._start_host(card["id"])
                     return
             if self.back_btn.collidepoint(mx, my):
                 self.running = False
                 from scenes.menu import MenuScene
                 self.next_scene = MenuScene(self.screen, self.clock)
+
+    def _start_host(self, map_id):
+        try:
+            from scenes.host_arena import HostArena
+            next_scene = HostArena(self.screen, self.clock, map_id, self.char_id, username=self.username)
+        except OSError as error:
+            self.error = f"Could not host: {error}. Close the other BYTEFALL host and try again."
+            return False
+        self.error = ""
+        self.selected = map_id
+        self.next_scene = next_scene
+        self.running = False
+        return True
 
     def draw(self):
         w, h = self.screen.get_size()
@@ -276,6 +287,9 @@ class MapSelectScene:
         b_hover = self.back_btn.collidepoint(mx, my)
         _draw_glow_button(self.screen, self.back_btn, "BACK", self.font_medium,
                          (120, 50, 50), (255, 80, 80), hover=b_hover)
+        if self.error:
+            error = self.font_small.render(self.error, True, (255, 100, 110))
+            self.screen.blit(error, error.get_rect(center=(w // 2, h - 16)))
 
     # ------------------------------------------------------------------
     # Generator UI helpers
@@ -306,14 +320,11 @@ class MapSelectScene:
         if self.gen_reroll_btn.collidepoint(mx, my):
             self._regenerate()
         elif self.gen_play_btn.collidepoint(mx, my) and self.generated_map:
-            # Inject into MAPS so HostLobby can resolve it
+            # Inject into MAPS so the authoritative host arena can resolve it
             map_id = f"gen_{self.gen_seed}"
             from core.maps import MAPS
             MAPS[map_id] = self.generated_map
-            self.selected = map_id
-            self.running = False
-            from scenes.lobby import HostLobby
-            self.next_scene = HostLobby(self.screen, self.clock, self.selected, self.char_id, self.username)
+            self._start_host(map_id)
         elif self.gen_back_btn.collidepoint(mx, my):
             self._exit_generator_mode()
 

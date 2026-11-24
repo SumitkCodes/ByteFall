@@ -17,7 +17,7 @@ class Player:
         "aim_inverted",
         "marked", "mark_timer",
         "ability_id",
-        "ult_sprite",  # for Isaak meditation swap
+        "ult_sprite",  # for Sentinel meditation swap
         "spawn_timer",  # spawn protection timer
         "name",
         # Reload
@@ -59,7 +59,7 @@ class Player:
         self.ult_sprite = False
         self.spawn_timer = 0.0
         self.name = "Player"
-        self.ammo = 0
+        self.ammo = WEAPONS[self.weapon_id].max_ammo
         self.reloading = False
         self.reload_timer = 0.0
         self.dash_cooldown = 0.0

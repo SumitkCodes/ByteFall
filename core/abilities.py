@@ -16,10 +16,10 @@ class Ability:
 
 
 # ---------------------------------------------------------------------------
-# Sonny - Reverse Shell (auto-target hacking)
+# Vector - Packet Scramble (auto-target hacking)
 # ---------------------------------------------------------------------------
 
-def _sonny_activate(p, arena):
+def _vector_activate(p, arena):
     # Find nearest enemy
     nearest = None
     nearest_dist = 99999
@@ -74,31 +74,31 @@ def _sonny_activate(p, arena):
 
     p.charge = 0.0
     p.ult_active = False
-    arena.ability_popup = {"name": "Sonny - Reverse Shell", "life": 1.5, "color": (0, 255, 100)}
+    arena.ability_popup = {"name": "Vector - Packet Scramble", "life": 1.5, "color": (0, 255, 100)}
 
 
 # ---------------------------------------------------------------------------
-# Jacob - Director's Cut (slow-mo + B&W + light trails)
+# Spectre - Phase Barrage (slow-mo + B&W + light trails)
 # ---------------------------------------------------------------------------
 
-def _jacob_activate(p, arena):
+def _spectre_activate(p, arena):
     p.ult_active = True
     p.ult_timer = 30.0
     p.ult_data = {"shots": 0, "max_shots": 15, "phase": "active"}
     arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 30.0}
-    arena.ability_popup = {"name": "Jacob - Director's Cut", "life": 1.5, "color": (255, 140, 0)}
+    arena.ability_popup = {"name": "Spectre - Phase Barrage", "life": 1.5, "color": (255, 140, 0)}
 
 
-def _jacob_tick(p, arena, dt):
+def _spectre_tick(p, arena, dt):
     if p.ult_data.get("phase") == "active":
         p.ult_timer -= dt
         shots = p.ult_data.get("shots", 0)
         max_shots = p.ult_data.get("max_shots", 10)
         if shots >= max_shots or p.ult_timer <= 0:
-            _jacob_end(p, arena)
+            _spectre_end(p, arena)
 
 
-def _jacob_end(p, arena):
+def _spectre_end(p, arena):
     p.ult_active = False
     p.charge = 0.0
     p.ult_data = {}
@@ -113,14 +113,14 @@ def _jacob_end(p, arena):
 
 
 # ---------------------------------------------------------------------------
-# Finn - Cheeky Dinghy (inflatable boat ram)
+# Warden - Overdrive (inflatable boat ram)
 # ---------------------------------------------------------------------------
 
-def _finn_activate(p, arena):
+def _warden_activate(p, arena):
     p.ult_active = True
     p.ult_timer = 4.0
     p.ult_data = {"phase": "boating", "hit_ids": []}
-    arena.ability_popup = {"name": "Finn - Cheeky Dinghy", "life": 1.5, "color": (0, 180, 255)}
+    arena.ability_popup = {"name": "Warden - Overdrive", "life": 1.5, "color": (0, 180, 255)}
     # Splash burst on summon
     arena.vfx.append({
         "type": "burst",
@@ -141,7 +141,7 @@ def _finn_activate(p, arena):
         })
 
 
-def _finn_tick(p, arena, dt):
+def _warden_tick(p, arena, dt):
     if p.ult_data.get("phase") == "boating":
         # Wake foam particles behind the boat
         wake_x = p.x - math.cos(p.angle) * 22 + random.uniform(-12, 12)
@@ -218,18 +218,18 @@ def _finn_tick(p, arena, dt):
 
 
 # ---------------------------------------------------------------------------
-# Isaak - Chi Blast (meditation + thick beam + shake)
+# Sentinel - Rail Pulse (meditation + thick beam + shake)
 # ---------------------------------------------------------------------------
 
-def _isaak_activate(p, arena):
+def _sentinel_activate(p, arena):
     p.ult_active = True
     p.ult_timer = 1.5
     p.ult_data = {"phase": "windup"}
     p.ult_sprite = True  # swap to meditation photo
-    arena.ability_popup = {"name": "Isaak - Chi Blast", "life": 1.5, "color": (255, 215, 0)}
+    arena.ability_popup = {"name": "Sentinel - Rail Pulse", "life": 1.5, "color": (255, 215, 0)}
 
 
-def _isaak_tick(p, arena, dt):
+def _sentinel_tick(p, arena, dt):
     if p.ult_data["phase"] == "windup":
         # Chi rings pulsing outward
         if random.random() < 0.15:
@@ -245,7 +245,7 @@ def _isaak_tick(p, arena, dt):
         p.ult_data["bob"] = p.ult_data.get("bob", 0) + dt * 4
         p.ult_timer -= dt
         if p.ult_timer <= 0:
-            _isaak_fire(p, arena)
+            _sentinel_fire(p, arena)
             p.ult_data["phase"] = "fired"
             p.ult_timer = 0.4
     elif p.ult_data["phase"] == "fired":
@@ -257,7 +257,7 @@ def _isaak_tick(p, arena, dt):
             p.ult_sprite = False
 
 
-def _isaak_fire(p, arena):
+def _sentinel_fire(p, arena):
     from core.sounds import play_ability
     play_ability("chi_blast")
     angle = p.angle
@@ -346,17 +346,17 @@ def _isaak_fire(p, arena):
 
 
 # ---------------------------------------------------------------------------
-# Bailey - Truth Nuke (bomb with arc + explosion)
+# Nova - Core Burst (bomb with arc + explosion)
 # ---------------------------------------------------------------------------
 
-def _bailey_activate(p, arena):
+def _nova_activate(p, arena):
     p.ult_active = True
     p.ult_timer = 0.5
     p.ult_data = {"phase": "aim"}
-    arena.ability_popup = {"name": "Bailey - Truth Nuke", "life": 1.5, "color": (255, 0, 60)}
+    arena.ability_popup = {"name": "Nova - Core Burst", "life": 1.5, "color": (255, 0, 60)}
 
 
-def _bailey_tick(p, arena, dt):
+def _nova_tick(p, arena, dt):
     if p.ult_data["phase"] == "aim":
         # Show target preview while aiming (follows mouse)
         target_x = p.x + math.cos(p.angle) * 350
@@ -371,7 +371,7 @@ def _bailey_tick(p, arena, dt):
         })
         p.ult_timer -= dt
         if p.ult_timer <= 0:
-            _bailey_fire_bomb(p, arena)
+            _nova_fire_bomb(p, arena)
             p.ult_data["phase"] = "flying"
     elif p.ult_data["phase"] == "flying":
         bomb = p.ult_data.get("bomb")
@@ -395,7 +395,7 @@ def _bailey_tick(p, arena, dt):
                     "size": random.randint(2, 4),
                 })
             if bomb["life"] <= 0:
-                _bailey_explode(p, arena, bomb["x"], bomb["y"])
+                _nova_explode(p, arena, bomb["x"], bomb["y"])
                 p.ult_data["phase"] = "done"
                 p.ult_timer = 0.1
         else:
@@ -408,7 +408,7 @@ def _bailey_tick(p, arena, dt):
             p.ult_data = {}
 
 
-def _bailey_fire_bomb(p, arena):
+def _nova_fire_bomb(p, arena):
     target_x = p.x + math.cos(p.angle) * 350
     target_y = p.y + math.sin(p.angle) * 350
     # Clamp to screen
@@ -416,6 +416,7 @@ def _bailey_fire_bomb(p, arena):
     target_y = max(50, min(SCREEN_H - 50, target_y))
 
     bomb = {
+        "owner": p.pid,
         "x1": p.x, "y1": p.y,
         "x2": target_x, "y2": target_y,
         "x": p.x, "y": p.y,
@@ -426,11 +427,12 @@ def _bailey_fire_bomb(p, arena):
     arena.bombs.append(bomb)
 
 
-def _bailey_explode(p, arena, x, y):
+def _nova_explode(p, arena, x, y):
     from core.sounds import play_truth_nuke
     play_truth_nuke()
+    arena.bombs = [bomb for bomb in arena.bombs if bomb.get("owner") != p.pid]
 
-    # Full-screen image flash + fade to black for all players except Bailey
+    # Full-screen image flash + fade to black for all players except Nova
     arena.vfx.append({
         "type": "truth_nuke_flash",
         "owner": p.pid,
@@ -494,7 +496,7 @@ def _bailey_explode(p, arena, x, y):
 
 
 # ---------------------------------------------------------------------------
-# Taj - Doomscroll (giant reel sliding across map)
+# Cipher - Data Lance (giant reel sliding across map)
 # ---------------------------------------------------------------------------
 
 _DOOMSCROLL_INDEX = 0
@@ -506,14 +508,14 @@ def _next_doomscroll_index():
     _DOOMSCROLL_INDEX = (_DOOMSCROLL_INDEX + 1) % 5
     return idx
 
-def _taj_activate(p, arena):
+def _cipher_activate(p, arena):
     p.ult_active = True
     p.ult_timer = 1.5
     p.ult_data = {"phase": "aim", "aim_angle": p.angle}
-    arena.ability_popup = {"name": "Taj - Doomscroll", "life": 1.5, "color": (255, 80, 80)}
+    arena.ability_popup = {"name": "Cipher - Data Lance", "life": 1.5, "color": (255, 80, 80)}
 
 
-def _taj_tick(p, arena, dt):
+def _cipher_tick(p, arena, dt):
     if p.ult_data["phase"] == "aim":
         p.ult_data["aim_angle"] = p.angle
         # Preview line
@@ -527,7 +529,7 @@ def _taj_tick(p, arena, dt):
             })
         p.ult_timer -= dt
         if p.ult_timer <= 0:
-            _taj_fire_reel(p, arena)
+            _cipher_fire_reel(p, arena)
             p.ult_data["phase"] = "scrolling"
             p.ult_timer = 2.2
     elif p.ult_data["phase"] == "scrolling":
@@ -539,7 +541,7 @@ def _taj_tick(p, arena, dt):
                 break
         if reel:
             reel["progress"] += reel["speed"] * dt
-            _taj_check_reel(p, arena, reel)
+            _cipher_check_reel(p, arena, reel)
             # Motion blur particles
             if random.random() < 0.4:
                 arena.particles.append({
@@ -563,7 +565,7 @@ def _taj_tick(p, arena, dt):
             p.ult_data = {}
 
 
-def _taj_fire_reel(p, arena):
+def _cipher_fire_reel(p, arena):
     from core.sounds import play_ability
     angle = p.ult_data["aim_angle"]
     reel_idx = _next_doomscroll_index()
@@ -590,9 +592,10 @@ def _taj_fire_reel(p, arena):
     })
 
 
-def _taj_check_reel(p, arena, reel):
+def _cipher_check_reel(p, arena, reel):
     max_dist = max(SCREEN_W, SCREEN_H) * 1.5
     center_dist = reel["progress"] * max_dist
+    previous_dist = reel.get("distance", 0.0)
     # Use ORIGIN position, not player's current position
     reel["cx"] = reel["ox"] + math.cos(reel["angle"]) * center_dist
     reel["cy"] = reel["oy"] + math.sin(reel["angle"]) * center_dist
@@ -607,7 +610,12 @@ def _taj_check_reel(p, arena, reel):
         dx = target.x - reel["cx"]
         dy = target.y - reel["cy"]
         dot = dx * math.cos(perp) + dy * math.sin(perp)
-        if abs(dot) < half_w + PLAYER_SIZE / 2:
+        origin_dx = target.x - reel["ox"]
+        origin_dy = target.y - reel["oy"]
+        forward = origin_dx * math.cos(reel["angle"]) + origin_dy * math.sin(reel["angle"])
+        half_player = PLAYER_SIZE / 2
+        crossed_this_tick = previous_dist - half_player <= forward <= center_dist + half_player
+        if crossed_this_tick and abs(dot) < half_w + half_player:
             damage = 60
             target.hp -= damage
             reel["hit_pids"].append(target.pid)
@@ -635,10 +643,27 @@ def _taj_check_reel(p, arena, reel):
                     "color": (255, 80, 80),
                     "size": random.randint(3, 6),
                 })
+    reel["distance"] = center_dist
 
 
 def cleanup_reels(arena):
     arena.reels = [r for r in arena.reels if not r.get("finished", False) and r.get("progress", 0) < 1.2]
+
+
+def cancel_ability(player, arena):
+    """Remove global ability effects when an owner dies or disconnects."""
+    if player.ability_id == "directors_cut":
+        effect = arena.screen_effect
+        if effect and effect.get("owner") == player.pid:
+            arena.screen_effect = None
+    if player.ability_id == "doomscroll":
+        arena.reels = [reel for reel in arena.reels if reel.get("owner") != player.pid]
+    if player.ability_id == "truth_nuke":
+        arena.bombs = [bomb for bomb in arena.bombs if bomb.get("owner") != player.pid]
+    player.ult_active = False
+    player.ult_timer = 0.0
+    player.ult_data = {}
+    player.ult_sprite = False
 
 
 # ---------------------------------------------------------------------------
@@ -646,10 +671,10 @@ def cleanup_reels(arena):
 # ---------------------------------------------------------------------------
 
 ABILITIES: Dict[str, Ability] = {
-    "reverse_shell": Ability("Reverse Shell", on_activate=_sonny_activate),
-    "directors_cut": Ability("Director's Cut", on_activate=_jacob_activate, on_tick=_jacob_tick, on_end=_jacob_end),
-    "open_bar": Ability("Open Bar", on_activate=_finn_activate, on_tick=_finn_tick),
-    "chi_blast": Ability("Chi Blast", on_activate=_isaak_activate, on_tick=_isaak_tick),
-    "truth_nuke": Ability("Truth Nuke", on_activate=_bailey_activate, on_tick=_bailey_tick),
-    "doomscroll": Ability("Doomscroll", on_activate=_taj_activate, on_tick=_taj_tick),
+    "reverse_shell": Ability("Packet Scramble", on_activate=_vector_activate),
+    "directors_cut": Ability("Phase Barrage", on_activate=_spectre_activate, on_tick=_spectre_tick, on_end=_spectre_end),
+    "open_bar": Ability("Overdrive", on_activate=_warden_activate, on_tick=_warden_tick),
+    "chi_blast": Ability("Rail Pulse", on_activate=_sentinel_activate, on_tick=_sentinel_tick),
+    "truth_nuke": Ability("Core Burst", on_activate=_nova_activate, on_tick=_nova_tick),
+    "doomscroll": Ability("Data Lance", on_activate=_cipher_activate, on_tick=_cipher_tick),
 }

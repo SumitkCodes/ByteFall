@@ -49,20 +49,15 @@ def play_ability(ability_id: str, index: int = 0):
     """Play the sound effect for a given ability.
     index is used for doomscroll to pick which reel audio to play."""
     mapping = {
-        "reverse_shell": ("reels/taj_reel_audio", 0.6),
-        "directors_cut": ("reels/taj_reel_audio", 0.5),
-        "open_bar": ("reels/taj_reel_audio", 0.5),
-        "chi_blast": ("reels/isaak_chi_blast", 0.9),
-        "truth_nuke": ("reels/taj_reel_audio", 0.8),
-        "doomscroll": ("reels/taj_reel_audio", 0.9),
+        "chi_blast": ("ability_chi_blast", 0.72),
+        "truth_nuke": ("ability_truth_nuke", 0.76),
+        "doomscroll": ("ability_doomscroll", 0.68),
     }
     if ability_id in mapping:
         name, vol = mapping[ability_id]
-        if ability_id == "doomscroll":
-            name = f"reels/doomscroll_{index}"
         play(name, vol)
 
 
 def play_truth_nuke(volume: float = 0.9):
-    """Play the deltarune explosion sound for Bailey's Truth Nuke."""
-    play("truth_nuke", volume)
+    """Play the synthesized impact for Nova's Core Burst."""
+    play("ability_truth_nuke", volume)

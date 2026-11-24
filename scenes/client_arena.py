@@ -4,10 +4,11 @@ from net.client import ClientNet
 from net.protocol import decode
 from core.display import handle_display_event
 from render import draw_arena, draw_pause_menu
+from core.chat import ChatOverlay
 
 
 class ClientArena:
-    def __init__(self, screen, clock, host_ip: str = None, char_id: str = "sonny",
+    def __init__(self, screen, clock, host_ip: str = None, char_id: str = "vector",
                  existing_net=None, existing_pid=None):
         self.screen = screen
         self.clock = clock
@@ -27,6 +28,7 @@ class ClientArena:
         self._timeout_accum = 0.0
         self.damage_numbers = []
         self.flash_intensity = 0.0
+        self.chat = ChatOverlay()
 
         # Footstep timing (local player only)
         self._footstep_timer = 0.0
@@ -67,6 +69,13 @@ class ClientArena:
 
     def update(self, dt: float):
         if self.paused:
+            # A paused client still owns a live UDP seat. Send neutral input as
+            # a heartbeat so the authoritative host does not time it out.
+            if self.my_pid is not None:
+                self.net.send({
+                    "t": "input", "i": self.my_pid, "k": "", "m": [0, 0],
+                    "f": False, "u": False, "r": False, "sp": False,
+                })
             return
 
         # Update damage numbers
@@ -87,12 +96,12 @@ class ClientArena:
             self.net.send({
                 "t": "input",
                 "i": self.my_pid,
-                "k": keys_to_str(keys),
+                "k": "" if self.chat.active else keys_to_str(keys),
                 "m": [mx, my],
-                "f": fire,
-                "u": keys[pygame.K_e],
-                "r": keys[pygame.K_r],
-                "sp": keys[pygame.K_SPACE],
+                "f": False if self.chat.active else fire,
+                "u": False if self.chat.active else keys[pygame.K_e],
+                "r": False if self.chat.active else keys[pygame.K_r],
+                "sp": False if self.chat.active else keys[pygame.K_SPACE],
             })
 
             # Footsteps (local player, based on input + alive state from server)
@@ -115,6 +124,7 @@ class ClientArena:
                 if label == "Resume":
                     self.paused = False
                 elif label == "Return to Menu":
+                    self.net.send({"t": "leave"})
                     self.running = False
                     from scenes.menu import MenuScene
                     self.next_scene = MenuScene(self.screen, self.clock)
@@ -145,6 +155,7 @@ class ClientArena:
         elif self.paused:
             mx, my = pygame.mouse.get_pos()
             draw_pause_menu(self.screen, self.pause_buttons, (mx, my))
+        self.chat.draw(self.screen, self.state.get("chat", []) if self.state else [])
 
     def run(self):
         self.next_scene = None
@@ -156,6 +167,11 @@ class ClientArena:
                     return None
                 if handle_display_event(event):
                     self.screen = pygame.display.get_surface()
+                consumed, submitted = self.chat.handle_event(event)
+                if submitted:
+                    self.net.send({"t": "chat", "text": submitted})
+                if consumed:
+                    continue
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         self.paused = not self.paused

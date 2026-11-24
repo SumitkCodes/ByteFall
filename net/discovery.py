@@ -17,7 +17,7 @@ def _host_id() -> str:
 class DiscoveryBeacon:
     """Host-side LAN discovery. Call tick() every frame."""
 
-    def __init__(self, port: int = 5555, game_name: str = "LAN Arena"):
+    def __init__(self, port: int = 5555, game_name: str = "BYTEFALL"):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         self.port = port

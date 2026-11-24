@@ -78,7 +78,7 @@ def _get_head(char_id: str, size: int = 32):
 
 
 def _get_ult_head(char_id: str, size: int = 32):
-    """Load ult sprite (e.g. Isaak meditation photo). Falls back to normal head."""
+    """Load ult sprite (e.g. Sentinel meditation photo). Falls back to normal head."""
     key = (char_id + "_ult", size)
     if key in _ult_head_cache:
         return _ult_head_cache[key]
@@ -207,7 +207,7 @@ def draw_particles(screen, particles: list):
 
 
 def _predict_trajectory(px: float, py: float, angle: float, wall_rects: list, max_bounces: int = 12):
-    """Simulate bullet path with chaotic bounces for Jacob's aim guide."""
+    """Simulate bullet path with chaotic bounces for Spectre's aim guide."""
     speed = 540  # matches 75% of 720
     # Apply same initial scatter as host
     angle = angle + math.radians(random.uniform(-20, 20))
@@ -317,7 +317,7 @@ def draw_players(screen, players_state: dict, local_pid=None):
         char_id = p.get("ch", "mate1")
         r = PLAYER_SIZE // 2
 
-        # Levitation bob for Isaak windup
+        # Levitation bob for Sentinel windup
         bob_y = 0
         if p.get("ua", False) and p.get("ab") == "chi_blast" and p.get("ud", {}).get("phase") == "windup":
             bob_y = math.sin(p.get("ud", {}).get("bob", 0)) * 6
@@ -332,7 +332,7 @@ def draw_players(screen, players_state: dict, local_pid=None):
             boat_w = int(PLAYER_SIZE * 2.8)
             boat = _get_rotated_boat(-math.degrees(angle), boat_w)
             if boat:
-                # Offset Finn slightly toward the back so he looks like he's riding it
+                # Offset Warden slightly toward the back so he looks like he's riding it
                 offset_dist = PLAYER_SIZE * 0.15
                 bx = x - math.cos(angle) * offset_dist
                 by = draw_y - math.sin(angle) * offset_dist
@@ -416,12 +416,12 @@ def draw_players(screen, players_state: dict, local_pid=None):
                                 (0, 0, PLAYER_SIZE + 16, PLAYER_SIZE + 16), 3)
             screen.blit(prot_surf, (x - r - 8, draw_y - r - 8))
 
-        # Marked spotlight (Jacob)
+        # Marked spotlight (Spectre)
         if p.get("mk", False):
             spot_r = r + 10
             pygame.draw.ellipse(screen, (255, 215, 0), (x - spot_r, draw_y - spot_r, spot_r * 2, spot_r * 2), 2)
 
-        # Inverted indicator (Sonny hack)
+        # Inverted indicator (Vector hack)
         if p.get("inv", False):
             inv_txt = small_font.render("HACKED", True, (0, 255, 100))
             screen.blit(inv_txt, (x - inv_txt.get_width() // 2, draw_y - r - 42))
@@ -441,7 +441,7 @@ def draw_players(screen, players_state: dict, local_pid=None):
         label = small_font.render(uname, True, (255, 255, 255))
         screen.blit(label, (x - label.get_width() // 2, draw_y - r - 28))
 
-        # ULT SPRITE OVERLAY — Isaak meditation (drawn ON TOP of everything)
+        # ULT SPRITE OVERLAY — Sentinel meditation (drawn ON TOP of everything)
         if is_ult:
             ult_head = _get_ult_head(char_id, 96)
             if ult_head:
@@ -458,7 +458,7 @@ def draw_bullets(screen, bullets_state: list):
         radius = b.get("r", 4)
         color = tuple(b.get("c", (255, 255, 50)))
 
-        # Popcorn kernel visual for Jacob's bouncing bullets
+        # Popcorn kernel visual for Spectre's bouncing bullets
         if b.get("max_bounces", 0) > 0:
             size = max(radius * 3, 16)
             popcorn = _load_popcorn(size)
@@ -480,7 +480,7 @@ def draw_bullets(screen, bullets_state: list):
             ty = by - (b.get("vy", 0) / speed) * trail_len
             pygame.draw.line(screen, color, (bx, by), (tx, ty), max(1, radius - 1))
 
-        # Light trail for Jacob's Director's Cut
+        # Light trail for Spectre's Phase Barrage
         if b.get("trail", False):
             for i in range(1, 4):
                 alpha = int(100 / i)
@@ -550,11 +550,13 @@ def draw_reels(screen, reels: list):
             r_rect = rotated.get_rect(center=(cx, cy))
             screen.blit(rotated, r_rect)
         else:
-            # Fallback: Taj's head
-            head = _get_head("taj", 56)
-            if head:
-                hr = head.get_rect(center=(cx, cy))
-                screen.blit(head, hr)
+            body = pygame.Surface((120, 34), pygame.SRCALPHA)
+            pygame.draw.rect(body, (255, 70, 90, 210), (0, 0, 120, 34), border_radius=8)
+            pygame.draw.rect(body, (255, 220, 225, 240), (5, 5, 110, 24), 2, border_radius=6)
+            for x in range(16, 108, 22):
+                pygame.draw.line(body, (255, 180, 195, 220), (x, 9), (x + 10, 25), 2)
+            rotated = pygame.transform.rotate(body, -math.degrees(angle))
+            screen.blit(rotated, rotated.get_rect(center=(cx, cy)))
 
 
 def draw_vfx(screen, vfx_list: list, local_pid=None):
@@ -926,7 +928,7 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", play
         mn = small_font.render(f"Map: {map_name}", True, (140, 140, 160))
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, SCREEN_H - 28))
 
-    # Jacob shot counter
+    # Spectre shot counter
     if local_pid is not None and players_state:
         me = players_state.get(str(local_pid))
         if me and me.get("ab") == "directors_cut" and me.get("ua"):
@@ -1012,11 +1014,13 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
         screen.blit(world, (shake_x, shake_y))
         return
 
+    me = state.get("p", {}).get(str(local_pid)) if local_pid is not None else None
+
     # Ground layer (decals)
     if state.get("ground_decals"):
         draw_ground_decals(world, state["ground_decals"])
 
-    # Trajectory guide for Jacob's bouncing popcorn bullets (hidden — spray-and-pray is chaotic)
+    # Trajectory guide for Spectre's bouncing popcorn bullets (hidden — spray-and-pray is chaotic)
     # me = state.get("p", {}).get(str(local_pid)) if state else None
     # if me and me.get("ab") == "directors_cut" and me.get("ua"):
     #     _draw_trajectory(world, me["x"], me["y"], me["a"], wall_rects)
@@ -1046,7 +1050,7 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
     # Blit world with shake
     screen.blit(world, (shake_x, shake_y))
 
-    # Screen effects (desaturation for Jacob)
+    # Screen effects (desaturation for Spectre)
     screen_effect = state.get("screen_effect") if state else None
     if screen_effect and screen_effect.get("life", 0) > 0:
         effect_type = screen_effect.get("type")

@@ -14,25 +14,24 @@ class Character:
     ability_desc: str
 
 
-# Final roster: Sonny, Bailey, Jacob, Isaak, Taj, Finn
 CHARACTERS: Dict[str, Character] = {
-    "sonny":  Character("sonny",  "Sonny",  (0, 255, 255),   "heads/sonny.png",  "SN", "reverse_shell",
-                         "Reverse Shell", "Hack a player's controls for 2s"),
-    "bailey": Character("bailey", "Bailey", (255, 0, 128),   "heads/bailey.png", "BL", "truth_nuke",
-                         "Truth Nuke", "Launch an arcing bomb explosion"),
-    "jacob":  Character("jacob",  "Jacob",  (50, 255, 50),   "heads/jacob.png",  "JC", "directors_cut",
-                         "Director's Cut", "B&W film overlay + bouncing popcorn bullets"),
-    "isaak":  Character("isaak",  "Isaak",  (255, 200, 0),   "heads/isaak.png",  "IS", "chi_blast",
-                         "Chi Blast", "Charge a piercing 75-dmg beam"),
-    "taj":    Character("taj",    "Taj",    (255, 80, 80),    "heads/taj.png",    "TJ", "doomscroll",
-                         "Doomscroll", "Draw a line. Reel instakills."),
-    "finn":   Character("finn",   "Finn",   (180, 100, 255), "heads/finn.png",   "FN", "open_bar",
-                         "Cheeky Dinghy", "Summon a speedboat — ram enemies for big knockback"),
+    "vector": Character("vector", "Vector", (0, 255, 255), "operators/vector.png", "VC", "reverse_shell",
+                        "Packet Scramble", "Invert a rival's controls for two seconds"),
+    "nova": Character("nova", "Nova", (255, 0, 128), "operators/nova.png", "NV", "truth_nuke",
+                      "Core Burst", "Launch an arcing area-damage charge"),
+    "spectre": Character("spectre", "Spectre", (50, 255, 50), "operators/spectre.png", "SP", "directors_cut",
+                         "Phase Barrage", "Fire a burst of ricocheting projectiles"),
+    "sentinel": Character("sentinel", "Sentinel", (255, 200, 0), "operators/sentinel.png", "ST", "chi_blast",
+                          "Rail Pulse", "Charge a piercing high-damage beam"),
+    "cipher": Character("cipher", "Cipher", (255, 80, 80), "operators/cipher.png", "CP", "doomscroll",
+                        "Data Lance", "Aim and launch a wide energy lane"),
+    "warden": Character("warden", "Warden", (180, 100, 255), "operators/warden.png", "WD", "open_bar",
+                        "Overdrive", "Gain speed and heavy impact knockback"),
 }
 
 
 def get_character(char_id: str) -> Character:
-    return CHARACTERS.get(char_id, CHARACTERS["sonny"])
+    return CHARACTERS.get(char_id, CHARACTERS["vector"])
 
 
 def character_list() -> list:

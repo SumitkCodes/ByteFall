@@ -1,174 +1,94 @@
-# LAN Arena
+# BYTEFALL
 
-A LAN-only multiplayer arena shooter. No internet, no servers, no accounts — just you, your mates, and the same WiFi router. Pick your character (your actual face), grab a Glock, and shoot your friends.
+BYTEFALL is a native Pygame top-down arena game and computer-network project for **1–4 players on the same Wi-Fi network**. One player's computer is the authoritative host. The host enters the arena immediately; up to three other players can discover and join the running match. Clients send only their controls and chat messages, while the host simulates the match and broadcasts authoritative snapshots.
 
-![players](https://img.shields.io/badge/players-2--6-blue)
-![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
-![network](https://img.shields.io/badge/network-LAN%20only-green)
+This is a desktop game, not a website. It opens in its own Pygame window and can be packaged as `BYTEFALL.app` on macOS or `BYTEFALL.exe` on Windows.
 
-## What Is This?
+## Run from source
 
-LAN Arena is a top-down shooter that runs entirely over your local network. One person hosts, everyone else joins by typing the host's local IP. No port forwarding, no matchmaking, no cloud — just UDP packets flying across your WiFi.
-
-**Current features:**
-- 6 playable characters with real face sprites
-- 3 maps (Warehouse, Crossroads, The Arena)
-- Glock pistol with orbiting sprite
-- Scoreboard (kills/deaths)
-- Host-authoritative networking (no cheating)
-- In-game pause menu (ESC)
-- Single `.exe` file — no install needed
-
-## Quick Start
-
-### Host
-
-1. Run `dist/LANArena.exe` (or `python main.py`)
-2. Click **HOST GAME**
-3. Pick your character
-4. Pick a map
-5. Your friends will see your game automatically when they **SCAN LAN**
-
-### Join
-
-1. Run the same `.exe`
-2. Click **JOIN GAME**
-3. Click **SCAN LAN** — your friend's game should appear
-4. Click the server to join (or type the IP manually if scanning fails)
-5. Pick your character
-6. Click **CONFIRM**
-
-### Controls
-
-| Key | Action |
-|-----|--------|
-| `WASD` | Move |
-| `Mouse` | Aim |
-| `Left Click` | Shoot |
-| `ESC` | Pause menu |
-
-## Building from Source
-
-### Requirements
-
-- Python 3.11+
-- Windows (for the `.exe` build)
-
-### Setup
+Install Python 3.11 or newer on every computer:
 
 ```bash
-# Using uv (recommended)
-uv venv
-uv pip install -r requirements.txt
-
-# Or using pip
 python -m venv .venv
+# Windows
 .venv\Scripts\pip install -r requirements.txt
-```
-
-### Run
-
-```bash
 .venv\Scripts\python main.py
+
+# macOS/Linux
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
-### Build standalone `.exe`
+The supplied **Metallic Drones** theme is bundled locally and loops during play. No internet connection is needed after installation.
+
+## Play over Wi-Fi
+
+1. Connect up to four computers to the same trusted Wi-Fi or private hotspot.
+2. Start BYTEFALL on every computer.
+3. One player enters a name, selects **HOST GAME**, chooses an operator and map, and enters the arena immediately.
+4. The other players select **JOIN GAME**, then choose the detected BYTEFALL session. Manual host IPv4 entry is available if broadcast discovery is filtered.
+5. Every client selects an operator and joins the running arena. No lobby restart is required.
+
+| Control | Action |
+|---|---|
+| WASD | Move |
+| Mouse | Aim |
+| Left click | Fire |
+| E | Operator ability |
+| R | Reload |
+| Space | Dash |
+| Esc | Pause |
+| F11 | Fullscreen |
+| T or Enter | Open chat; Enter sends; Esc cancels |
+
+## Networking emphasis
+
+- **UDP 5554:** host discovery beacon broadcast once per second.
+- **UDP 5555:** join, ready, input and authoritative state messages.
+- **Host authority:** clients never submit health, score, collision results or winners.
+- **Authoritative chat:** the host validates sender endpoints, rate-limits text and repeats ordered history in snapshots.
+- **Sequence numbers:** snapshots carry increasing sequence IDs.
+- **Timeouts:** inactive clients are removed after 10 seconds; clients detect a silent host.
+- **No cloud:** traffic stays on the local network and does not require router port forwarding.
+
+See [the network architecture](docs/NETWORK_ARCHITECTURE.md) and [LAN rehearsal](docs/LAN_TESTING.md).
+
+## Windows executable
+
+On Windows, install PyInstaller and run `build.bat`:
+
+```bat
+.venv\Scripts\pip install -r requirements.txt pyinstaller
+build.bat
+```
+
+The result is `dist\BYTEFALL.exe`. Allow it through Windows Firewall on **Private networks**. If discovery is blocked, join using the host's Wi-Fi IPv4 address.
+
+## macOS application
+
+Install PyInstaller in the virtual environment, then run:
 
 ```bash
-# One-click
-build.bat
-
-# Or manually
-.venv\Scripts\pyinstaller --onefile --windowed main.py --name LANArena --add-data "assets;assets"
+.venv/bin/pip install pyinstaller
+./build_mac.sh
 ```
 
-The `.exe` appears in `dist/LANArena.exe`.
+The result is `dist/BYTEFALL.app`. On the first launch, macOS may ask whether BYTEFALL can accept incoming network connections; allow this while connected to the private Wi-Fi used for the match.
 
-## Adding Characters
+## Verification
 
-See [`docs/adding-characters.md`](docs/adding-characters.md) for the full guide. It's one PNG + one line of code.
+The regression suite covers the complete host click path, every operator ability, four-player admission, chat, packet ordering, sender validation, match reset and a real UDP loopback exchange:
 
-**Quick version:**
-1. Drop a transparent head PNG into `assets/heads/`
-2. Add one line to `core/characters.py`
-3. Rebuild with `build.bat`
-
-## Project Structure
-
-```
-local-game/
-├── main.py              # Entry point, scene manager
-├── config.py            # Constants
-├── requirements.txt
-├── build.bat            # One-click compile
-├── assets/
-│   ├── glock.png        # Weapon sprite
-│   └── heads/           # Character face sprites
-│       ├── sonny.png
-│       ├── bailey.png
-│       ├── jacob.png
-│       ├── isaak.png
-│       ├── taj.png
-│       └── finn.png
-├── core/
-│   ├── characters.py    # Character registry
-│   ├── entities.py      # Player, Bullet
-│   ├── maps.py          # Map data
-│   ├── physics.py       # Collision
-│   ├── utils.py         # Helpers
-│   ├── weapon.py        # Weapon definitions
-│   └── assets.py        # Asset path resolver
-├── net/
-│   ├── protocol.py      # Message serialization
-│   ├── host.py          # Host networking
-│   └── client.py        # Client networking
-├── render.py            # All drawing
-├── scenes/
-│   ├── menu.py          # Main menu
-│   ├── char_select.py   # Character picker
-│   ├── map_select.py    # Map picker (host only)
-│   ├── host_arena.py    # Host game loop
-│   └── client_arena.py  # Client game loop
-└── docs/
-    └── adding-characters.md
+```bash
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest -v tests.test_bytefall_project
 ```
 
-## Architecture
+## Project structure
 
-**Host-authoritative.** The host runs the full simulation (movement, shooting, collision, scoring). Clients send only their inputs (WASD + mouse) and render the world state the host broadcasts. This means:
-
-- No client-side cheating
-- Simple to reason about
-- Works great on LAN where latency is <5ms
-
-**Scalable design.** Each system is isolated:
-- `core/` — game logic (entities, physics, weapons, maps)
-- `net/` — networking (protocol, host, client)
-- `render.py` — all drawing (state dict in, pixels out)
-- `scenes/` — UI flows (menu, character select, gameplay)
-
-Adding a new feature usually means touching only one file.
-
-## Troubleshooting
-
-### Can't connect
-
-- Make sure everyone is on the **same WiFi network**
-- Windows may block the first run — click **Allow** when the firewall prompt appears
-- If no prompt, manually allow `LANArena.exe` (or Python) through Windows Defender Firewall for **private networks**
-- Discovery uses UDP port **5554** and gameplay uses **5555** — both must be allowed
-- School/work WiFi may block UDP traffic between devices
-
-### Game lags
-
-This shouldn't happen on LAN. If it does:
-- Check if someone is downloading/streaming on the same WiFi
-- Try a different map (smaller = less data)
-
-### Character shows initials instead of face
-
-The PNG wasn't bundled into the `.exe`. Make sure you rebuilt with `--add-data "assets;assets"`.
-
-## License
-
-Do whatever you want. This is a vibes project for shooting your mates.
+```text
+core/       authoritative entities, physics, operators and music
+net/        UDP protocol, host/client transport and LAN discovery
+scenes/     menu, operator selection, lobby and game loops
+assets/     locally bundled music and sound assets
+render.py   game rendering from authoritative snapshots
+```

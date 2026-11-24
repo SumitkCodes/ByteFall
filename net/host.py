@@ -50,6 +50,9 @@ class HostNet:
         self.last_seen[pid] = time.time()
         return pid
 
+    def pid_for_addr(self, addr):
+        return next((pid for pid, existing in self.clients.items() if existing == addr), None)
+
     def remove_client(self, pid):
         if pid in self.clients:
             del self.clients[pid]

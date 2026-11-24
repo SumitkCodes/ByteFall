@@ -8,24 +8,29 @@ from net.discovery import DiscoveryListener
 from core.characters import character_list
 from render import _get_head
 import os
+from pathlib import Path
 
 
 # ---------------------------------------------------------------------------
 # Username persistence
 # ---------------------------------------------------------------------------
-_USERNAME_FILE = ".username"
+_USERNAME_FILE = Path.home() / ".bytefall_username"
 
 
 def _load_username() -> str:
-    if os.path.exists(_USERNAME_FILE):
-        with open(_USERNAME_FILE, "r", encoding="utf-8") as f:
-            return f.read().strip() or "Player"
+    try:
+        if _USERNAME_FILE.exists():
+            return _USERNAME_FILE.read_text(encoding="utf-8").strip() or "Player"
+    except OSError:
+        pass
     return "Player"
 
 
 def _save_username(name: str):
-    with open(_USERNAME_FILE, "w", encoding="utf-8") as f:
-        f.write(name.strip())
+    try:
+        _USERNAME_FILE.write_text(name.strip(), encoding="utf-8")
+    except OSError as error:
+        print(f"[PREFERENCES] Username was not saved: {error}")
 
 
 # ---------------------------------------------------------------------------
@@ -307,7 +312,7 @@ class MenuScene:
             head.draw(self.screen, (ppx, ppy))
 
         # Title
-        title_text = "LAN ARENA"
+        title_text = "BYTEFALL"
         title_surf = self.title_font.render(title_text, True, (255, 255, 255))
         tx = w // 2 - title_surf.get_width() // 2
         ty = h // 2 - 190
@@ -317,10 +322,6 @@ class MenuScene:
             shadow.set_alpha(alpha)
             self.screen.blit(shadow, (tx + r, ty + r))
         self.screen.blit(title_surf, (tx, ty))
-
-        # Tagline
-        tag = self.tag_font.render("Shoot your mates. No internet required.", True, (140, 140, 155))
-        self.screen.blit(tag, (w // 2 - tag.get_width() // 2, ty + title_surf.get_height() + 18))
 
         # Username field
         label = self.small_font.render("Your Name:", True, (140, 140, 155))

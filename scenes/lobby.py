@@ -1,13 +1,15 @@
 import pygame
 import math
+import time
 from config import FPS, PORT
 from core.maps import get_map
 from core.characters import get_character
-from net.host import HostNet
+from net.host import HostNet, CLIENT_TIMEOUT
 from net.client import ClientNet
 from net.protocol import decode, encode
 from core.display import handle_display_event
 from render import _get_head
+from core.session import can_join, can_start, MIN_PLAYERS, MAX_PLAYERS
 
 
 # ---------------------------------------------------------------------------
@@ -94,8 +96,16 @@ class HostLobby:
                 continue
             t = msg.get("t")
             if t == "join":
+                existing_pid = self.net.pid_for_addr(addr)
+                if existing_pid is not None:
+                    self.net.send(addr, {"t": "assign", "id": existing_pid})
+                    self._broadcast_lobby()
+                    continue
+                if not can_join(len(self.players)):
+                    self.net.send(addr, {"t": "reject", "reason": "BYTEFALL session is full (4 players)."})
+                    continue
                 pid = self.net.add_client(addr)
-                char_id = msg.get("ch", "sonny")
+                char_id = msg.get("ch", "vector")
                 name = msg.get("n", "Player")
                 ch = get_character(char_id)
                 self.players[pid] = {
@@ -106,12 +116,31 @@ class HostLobby:
                 self.net.send(addr, {"t": "assign", "id": pid})
                 self._broadcast_lobby()
             elif t == "ready":
-                pid = msg.get("i")
+                pid = self.net.pid_for_addr(addr)
                 r = msg.get("r", False)
                 if pid in self.ready:
                     self.ready[pid] = r
                     self.players[pid]["ready"] = r
                     self._broadcast_lobby()
+            elif t == "leave":
+                pid = self.net.pid_for_addr(addr)
+                if pid is not None:
+                    self.net.remove_client(pid)
+                    self.players.pop(pid, None)
+                    self.ready.pop(pid, None)
+                    self._broadcast_lobby()
+            elif t == "heartbeat":
+                self._broadcast_lobby()
+
+    def _check_timeouts(self):
+        now = time.time()
+        stale = [pid for pid, seen in self.net.last_seen.items() if now - seen > CLIENT_TIMEOUT]
+        for pid in stale:
+            self.net.remove_client(pid)
+            self.players.pop(pid, None)
+            self.ready.pop(pid, None)
+        if stale:
+            self._broadcast_lobby()
 
     def _update_beacon(self):
         self.beacon.set_extra(
@@ -130,7 +159,7 @@ class HostLobby:
         self._update_beacon()
 
     def _all_ready(self) -> bool:
-        return len(self.players) >= 1 and all(self.ready.values())
+        return can_start(self.ready)
 
     def _start(self):
         from core.entities import Player
@@ -215,7 +244,7 @@ class HostLobby:
 
         # Head
         head_size = 64
-        head = _get_head(p.get("char_id", "sonny"), head_size)
+        head = _get_head(p.get("char_id", "vector"), head_size)
         head_y = rect.y + 12
         if head:
             hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
@@ -282,7 +311,7 @@ class HostLobby:
 
         # Waiting text
         if not can_start:
-            wait = self.font_small.render("Waiting for all players to ready up...", True, (140, 140, 155))
+            wait = self.font_small.render(f"Waiting for {MIN_PLAYERS}-{MAX_PLAYERS} players to ready up...", True, (140, 140, 155))
             self.screen.blit(wait, (w // 2 - wait.get_width() // 2, self.start_btn.bottom + 8))
 
     def run(self):
@@ -301,6 +330,7 @@ class HostLobby:
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self._handle_click()
             self.handle_packets()
+            self._check_timeouts()
             self.beacon.tick()
             self.draw()
             pygame.display.flip()
@@ -325,7 +355,9 @@ class ClientLobby:
         self.net.join(char_id, username)
 
         self.lobby_data = None
+        self.error = None
         self.ready = False
+        self._network_timer = 0.0
 
         self.font_large = pygame.font.Font(None, 72)
         self.font_medium = pygame.font.Font(None, 34)
@@ -345,15 +377,24 @@ class ClientLobby:
             t = msg.get("t")
             if t == "assign":
                 self.my_pid = msg.get("id")
+            elif t == "reject":
+                self.error = msg.get("reason", "Unable to join this BYTEFALL session.")
             elif t == "lobby":
                 self.lobby_data = msg
             elif t == "start":
-                self.running = False
-                from scenes.client_arena import ClientArena
-                self.next_scene = ClientArena(
-                    self.screen, self.clock,
-                    existing_net=self.net, existing_pid=self.my_pid
-                )
+                self._enter_arena()
+            elif t == "state":
+                self._enter_arena()
+
+    def _enter_arena(self):
+        if not self.running or self.my_pid is None:
+            return
+        self.running = False
+        from scenes.client_arena import ClientArena
+        self.next_scene = ClientArena(
+            self.screen, self.clock,
+            existing_net=self.net, existing_pid=self.my_pid
+        )
 
     def _toggle_ready(self):
         self.ready = not self.ready
@@ -365,6 +406,7 @@ class ClientLobby:
         if self.ready_btn.collidepoint(mx, my):
             self._toggle_ready()
         if self.leave_btn.collidepoint(mx, my):
+            self.net.send({"t": "leave"})
             self.running = False
             from scenes.menu import MenuScene
             self.next_scene = MenuScene(self.screen, self.clock)
@@ -425,7 +467,7 @@ class ClientLobby:
 
         # Head
         head_size = 64
-        head = _get_head(p.get("char_id", "sonny"), head_size)
+        head = _get_head(p.get("char_id", "vector"), head_size)
         head_y = rect.y + 12
         if head:
             hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
@@ -470,8 +512,13 @@ class ClientLobby:
         self.screen.blit(title_surf, (tx, ty))
 
         if not self.lobby_data:
-            wait = self.font_medium.render("Connecting to lobby...", True, (160, 160, 180))
+            text = self.error or "Connecting to lobby..."
+            color = (255, 90, 90) if self.error else (160, 160, 180)
+            wait = self.font_medium.render(text, True, color)
             self.screen.blit(wait, (w // 2 - wait.get_width() // 2, h // 2))
+            self.leave_btn.center = (w // 2, h // 2 + 70)
+            _draw_glow_button(self.screen, self.leave_btn, "BACK", self.font_medium,
+                              (120, 50, 50), (255, 80, 80), hover=self.leave_btn.collidepoint(mx, my))
             return
 
         # Map / Mode
@@ -514,6 +561,13 @@ class ClientLobby:
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self._handle_click()
             self.handle_packets()
+            self._network_timer += dt
+            if self._network_timer >= 0.5:
+                self._network_timer = 0.0
+                if self.my_pid is None:
+                    self.net.join(self.char_id, self.username)
+                else:
+                    self.net.send({"t": "heartbeat"})
             self.draw()
             pygame.display.flip()
         return self.next_scene

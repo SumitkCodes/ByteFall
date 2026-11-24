@@ -2,7 +2,7 @@
 SCREEN_W = 1280
 SCREEN_H = 720
 FPS = 60
-TITLE = "LAN Arena"
+TITLE = "BYTEFALL"
 
 # Network
 PORT = 5555

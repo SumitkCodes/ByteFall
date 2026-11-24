@@ -11,16 +11,18 @@ from core.weapon import WEAPONS
 from core.maps import get_map
 from core.gamemode import get_mode
 from net.host import HostNet, CLIENT_TIMEOUT
+from core.session import can_join
 from net.discovery import DiscoveryBeacon
 from net.protocol import decode, build_state
 from core.display import handle_display_event
-from core.abilities import ABILITIES, cleanup_reels
+from core.abilities import ABILITIES, cancel_ability, cleanup_reels
+from core.chat import ChatOverlay, sanitize_message
 from render import draw_arena, draw_pause_menu
 
 
 class HostArena:
-    def __init__(self, screen, clock, map_id: str = "warehouse", char_id: str = "sonny",
-                 existing_net=None, existing_players=None):
+    def __init__(self, screen, clock, map_id: str = "warehouse", char_id: str = "vector",
+                 existing_net=None, existing_players=None, username: str = "Host"):
         self.screen = screen
         self.clock = clock
         self.running = True
@@ -41,6 +43,7 @@ class HostArena:
         else:
             self.net = HostNet()
             self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id)}
+        self.players[0].name = username
         self.bullets = []
         self.next_bid = 1
         self.hits = []
@@ -56,13 +59,17 @@ class HostArena:
         self.shake = None
         self.screen_effect = None
         self.ability_popup = None
+        self.chat = ChatOverlay()
+        self.chat_messages = []
+        self._next_chat_id = 1
+        self._chat_last_at = {}
 
         # Set ability IDs and test-mode charge
         for p in self.players.values():
             from core.characters import get_character
             ch = get_character(p.char_id)
             p.ability_id = ch.ability_id
-            if os.environ.get("LANARENA_TEST"):
+            if os.environ.get("BYTEFALL_TEST"):
                 p.charge = 100.0
 
         self.mode = get_mode("deathmatch")
@@ -105,6 +112,14 @@ class HostArena:
                 continue
             t = msg.get("t")
             if t == "join":
+                existing_pid = self.net.pid_for_addr(addr)
+                if existing_pid is not None:
+                    self.net.send(addr, {"t": "assign", "id": existing_pid})
+                    self.net.send(addr, {"t": "start"})
+                    continue
+                if not can_join(len(self.players)):
+                    self.net.send(addr, {"t": "reject", "reason": "BYTEFALL session is full (4 players)."})
+                    continue
                 pid = self.net.add_client(addr)
                 char_id = msg.get("ch", "mate" + str(pid))
                 name = msg.get("n", "Player")
@@ -115,7 +130,7 @@ class HostArena:
                 self.players[pid].ability_id = char.ability_id
                 self.players[pid].name = name
                 self.players[pid].spawn_timer = 2.0
-                if os.environ.get("LANARENA_TEST"):
+                if os.environ.get("BYTEFALL_TEST"):
                     self.players[pid].charge = 100.0
                 self.net.send(addr, {"t": "assign", "id": pid})
                 # Mid-game join: tell client to go straight to arena
@@ -128,15 +143,41 @@ class HostArena:
                     "life": 2.0, "max_life": 2.0,
                 })
             elif t == "input":
-                pid = msg.get("i")
+                pid = self.net.pid_for_addr(addr)
                 if pid in self.net.inputs:
                     self.net.inputs[pid] = msg
+            elif t == "chat":
+                pid = self.net.pid_for_addr(addr)
+                self._add_chat(pid, msg.get("text"))
+            elif t == "leave":
+                pid = self.net.pid_for_addr(addr)
+                if pid is not None:
+                    player = self.players.get(pid)
+                    if player:
+                        cancel_ability(player, self)
+                    self.net.remove_client(pid)
+                    self.players.pop(pid, None)
+
+    def _add_chat(self, pid, text):
+        if pid not in self.players:
+            return
+        message = sanitize_message(text)
+        now = time.time()
+        if not message or now - self._chat_last_at.get(pid, 0) < 0.35:
+            return
+        self._chat_last_at[pid] = now
+        self.chat_messages.append({"id": self._next_chat_id, "name": self.players[pid].name, "text": message})
+        self._next_chat_id += 1
+        self.chat_messages = self.chat_messages[-20:]
 
     def _check_timeouts(self):
         now = time.time()
         stale = [pid for pid, t in self.net.last_seen.items()
                  if now - t > CLIENT_TIMEOUT]
         for pid in stale:
+            player = self.players.get(pid)
+            if player:
+                cancel_ability(player, self)
             self.net.remove_client(pid)
             if pid in self.players:
                 del self.players[pid]
@@ -197,7 +238,7 @@ class HostArena:
             b.damage *= extra_damage
             b.pierce_walls = pierce_walls
             b.pierce_players = pierce_players
-            # Jacob: bouncing popcorn bullets
+            # Spectre: bouncing popcorn bullets
             if p.ult_active and p.ability_id == "directors_cut":
                 b.max_bounces = 12
                 b.trail = True
@@ -260,32 +301,36 @@ class HostArena:
         if self.paused or not self.mode.running:
             return
 
-        winner = self.mode.update(dt, self)
-        if winner:
-            self.paused = True
-            self.game_over_data = winner
-            return
+        # The host can enter the arena immediately, but the competitive clock
+        # only starts while at least one opponent is connected.
+        if len(self.players) >= 2:
+            winner = self.mode.update(dt, self)
+            if winner:
+                self.paused = True
+                self.game_over_data = winner
+                return
 
         # Gather local input
         keys = pygame.key.get_pressed()
         mx, my = pygame.mouse.get_pos()
         self.local_input = {
-            "k": keys_to_str(keys),
+            "k": "" if self.chat.active else keys_to_str(keys),
             "m": [mx, my],
-            "f": pygame.mouse.get_pressed()[0],
-            "u": keys[pygame.K_e],
-            "r": keys[pygame.K_r],
-            "sp": keys[pygame.K_SPACE],
+            "f": False if self.chat.active else pygame.mouse.get_pressed()[0],
+            "u": False if self.chat.active else keys[pygame.K_e],
+            "r": False if self.chat.active else keys[pygame.K_r],
+            "sp": False if self.chat.active else keys[pygame.K_SPACE],
         }
 
         # Update players
         for pid, p in self.players.items():
             if not p.alive:
+                cancel_ability(p, self)
                 p.respawn_timer -= dt
                 if p.respawn_timer <= 0 and self.mode.on_death(p, self):
                     p.alive = True
                     p.hp = p.max_hp
-                    p.charge = 100.0 if os.environ.get("LANARENA_TEST") else 0.0
+                    p.charge = 100.0 if os.environ.get("BYTEFALL_TEST") else 0.0
                     p.ult_active = False
                     p.ult_timer = 0.0
                     p.ult_data = {}
@@ -304,7 +349,7 @@ class HostArena:
                 continue
 
             # Passive charge (instant in test mode)
-            if os.environ.get("LANARENA_TEST"):
+            if os.environ.get("BYTEFALL_TEST"):
                 p.charge = 100.0
             else:
                 p.charge = min(100.0, p.charge + CHARGE_PASSIVE * dt)
@@ -362,7 +407,7 @@ class HostArena:
 
             vx, vy = 0, 0
             is_moving = False
-            # Handle inverted controls (Sonny hack)
+            # Handle inverted controls (Vector hack)
             if p.inverted:
                 if "w" in k: vy += 1
                 if "s" in k: vy -= 1
@@ -422,7 +467,7 @@ class HostArena:
             p.kb_x *= max(0, 1 - 12 * dt)
             p.kb_y *= max(0, 1 - 12 * dt)
             p.x, p.y = resolve_walls(p.x, p.y, PLAYER_SIZE, self.walls)
-            # Handle inverted aim (Sonny hack) — mouse aim 180° flipped
+            # Handle inverted aim (Vector hack) — mouse aim 180° flipped
             if p.aim_inverted:
                 p.angle = math.atan2(p.y - m[1], p.x - m[0])
             else:
@@ -450,7 +495,7 @@ class HostArena:
             else:
                 p.cooldown -= dt
 
-        # Update hack packets (Sonny)
+        # Update hack packets (Vector)
         new_packets = []
         for hp in self.hack_packets:
             hp.update(dt)
@@ -482,7 +527,7 @@ class HostArena:
 
             br = pygame.Rect(b.x - 3, b.y - 3, 6, 6)
 
-            # Handle bouncing bullets (Jacob's Director's Cut popcorn)
+            # Handle bouncing bullets (Spectre's Phase Barrage popcorn)
             bounced = False
             if getattr(b, "max_bounces", 0) > 0 and getattr(b, "bounces", 0) < b.max_bounces:
                 for w in self.walls:
@@ -554,7 +599,7 @@ class HostArena:
                 if dealer:
                     dealer.charge = min(100.0, dealer.charge + damage * CHARGE_DAMAGE)
 
-                # Jacob mark
+                # Spectre mark
                 if dealer and dealer.ult_active and dealer.ability_id == "directors_cut":
                     p.marked = True
                     p.mark_timer = 3.0
@@ -582,7 +627,7 @@ class HostArena:
             beam["life"] -= dt
         self.beams = [b for b in self.beams if b["life"] > 0]
 
-        # Update reels (Taj)
+        # Update reels (Cipher)
         cleanup_reels(self)
 
     def _get_map_state(self):
@@ -617,6 +662,7 @@ class HostArena:
         state["ground_decals"] = self.ground_decals[-MAX_DECALS:]
         state["screen_effect"] = self.screen_effect
         state["ability_popup"] = self.ability_popup
+        state["chat"] = self.chat_messages
         if self.game_over_data:
             state["game_over"] = self.game_over_data
         return state
@@ -630,7 +676,6 @@ class HostArena:
         self.mode.setup(self)
         self.game_over_data = None
         self.paused = False
-        self.bullets = []
         self.bullets = []
         self.hack_packets = []
         self.beams = []
@@ -652,7 +697,7 @@ class HostArena:
             p.cooldown = 0.0
             p.kb_x = 0.0
             p.kb_y = 0.0
-            p.charge = 100.0 if os.environ.get("LANARENA_TEST") else 0.0
+            p.charge = 100.0 if os.environ.get("BYTEFALL_TEST") else 0.0
             p.ult_active = False
             p.ult_timer = 0.0
             p.ult_data = {}
@@ -661,6 +706,12 @@ class HostArena:
             p.aim_inverted = False
             p.marked = False
             p.mark_timer = 0.0
+            p.ammo = WEAPONS.get(p.weapon_id, WEAPONS["glock"]).max_ammo
+            p.reloading = False
+            p.reload_timer = 0.0
+            p.dash_cooldown = 0.0
+            p.spawn_timer = 0.0
+            p.last_killer_pid = -1
             p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
 
     def _handle_pause_click(self):
@@ -693,6 +744,14 @@ class HostArena:
         )
         self.screen.blit(tip, (12, self.screen.get_height() - 28))
 
+        if len(self.players) < 2 and not self.game_over_data:
+            waiting_font = pygame.font.Font(None, 38)
+            waiting = waiting_font.render("Waiting for an opponent — explore and test your controls", True, (120, 220, 255))
+            panel = waiting.get_rect(center=(self.screen.get_width() // 2, 38)).inflate(28, 16)
+            pygame.draw.rect(self.screen, (12, 20, 32), panel, border_radius=10)
+            pygame.draw.rect(self.screen, (60, 170, 220), panel, 2, border_radius=10)
+            self.screen.blit(waiting, waiting.get_rect(center=panel.center))
+
         if self.game_over_data:
             mx, my = pygame.mouse.get_pos()
             from render import draw_win_screen
@@ -700,6 +759,7 @@ class HostArena:
         elif self.paused:
             mx, my = pygame.mouse.get_pos()
             draw_pause_menu(self.screen, self.pause_buttons, (mx, my))
+        self.chat.draw(self.screen, self.chat_messages)
 
     def run(self):
         self.next_scene = None
@@ -711,6 +771,11 @@ class HostArena:
                     return None
                 if handle_display_event(event):
                     self.screen = pygame.display.get_surface()
+                consumed, submitted = self.chat.handle_event(event)
+                if submitted:
+                    self._add_chat(0, submitted)
+                if consumed:
+                    continue
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         self.paused = not self.paused
