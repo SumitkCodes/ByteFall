@@ -34,8 +34,7 @@ class MapGenerator:
         for _ in range(50):
             self.grid = [[0 for _ in range(COLS)] for _ in range(ROWS)]
             self.spawns = []
-            if self._place_walls() and self._check_connectivity():
-                self._place_spawns()
+            if self._place_walls() and self._check_connectivity() and self._place_spawns():
                 break
         else:
             # Fallback to an empty arena.
@@ -207,11 +206,12 @@ class MapGenerator:
     # Spawn placement
     # ------------------------------------------------------------------
     def _place_spawns(self):
-        floors = [(c, r) for r in range(ROWS) for c in range(COLS) if self.grid[r][c] == 0]
-        if not floors:
-            self.spawns = [(640, 360), (200, 200), (1080, 520),
-                           (1080, 200), (200, 520), (640, 100)]
-            return
+        # A player is wider than one cell, so keep one empty cell around each spawn.
+        floors = [(c, r) for r in range(1, ROWS - 1) for c in range(1, COLS - 1)
+                  if all(self.grid[rr][cc] == 0
+                         for rr in range(r - 1, r + 2) for cc in range(c - 1, c + 2))]
+        if len(floors) < 6:
+            return False
 
         if self.config.spawn_spread == "corners":
             candidates = [
@@ -221,9 +221,10 @@ class MapGenerator:
                 min(floors, key=lambda p: (COLS - p[0]) + (ROWS - p[1])),
                 min(floors, key=lambda p: abs(p[0] - COLS / 2) + abs(p[1] - ROWS / 2)),
             ]
-            while len(candidates) < 6:
-                candidates.append(self.rng.choice(floors))
-            chosen = candidates[:6]
+            chosen = list(dict.fromkeys(candidates))
+            remaining = [cell for cell in floors if cell not in chosen]
+            self.rng.shuffle(remaining)
+            chosen.extend(remaining[:6 - len(chosen)])
         elif self.config.spawn_spread == "spread":
             self.rng.shuffle(floors)
             chosen = []
@@ -243,6 +244,7 @@ class MapGenerator:
         self.spawns = [
             (c * CELL + CELL // 2, r * CELL + CELL // 2) for c, r in chosen
         ]
+        return True
 
     # ------------------------------------------------------------------
     # Wall extraction (merge adjacent cells into rectangles)

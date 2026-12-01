@@ -16,17 +16,17 @@ class Character:
 
 CHARACTERS: Dict[str, Character] = {
     "vector": Character("vector", "Vector", (0, 255, 255), "operators/vector.png", "VC", "reverse_shell",
-                        "Packet Scramble", "Invert a rival's controls for two seconds"),
+                        "Packet Scramble", "Reverses a nearby enemy's controls"),
     "nova": Character("nova", "Nova", (255, 0, 128), "operators/nova.png", "NV", "truth_nuke",
-                      "Core Burst", "Launch an arcing area-damage charge"),
+                      "Core Burst", "Throws a bomb that explodes"),
     "spectre": Character("spectre", "Spectre", (50, 255, 50), "operators/spectre.png", "SP", "directors_cut",
-                         "Phase Barrage", "Fire a burst of ricocheting projectiles"),
+                         "Phase Barrage", "Makes your shots bounce off walls"),
     "sentinel": Character("sentinel", "Sentinel", (255, 200, 0), "operators/sentinel.png", "ST", "chi_blast",
-                          "Rail Pulse", "Charge a piercing high-damage beam"),
+                          "Rail Pulse", "Fires a powerful straight beam"),
     "cipher": Character("cipher", "Cipher", (255, 80, 80), "operators/cipher.png", "CP", "doomscroll",
-                        "Data Lance", "Aim and launch a wide energy lane"),
+                        "Data Lance", "Sends a wide blast forward"),
     "warden": Character("warden", "Warden", (180, 100, 255), "operators/warden.png", "WD", "open_bar",
-                        "Overdrive", "Gain speed and heavy impact knockback"),
+                        "Overdrive", "Move faster and ram enemies"),
 }
 
 

@@ -1,6 +1,7 @@
 import socket
 import time
 import uuid
+import zlib
 from net.protocol import encode, decode
 from core.utils import get_ip
 
@@ -80,9 +81,16 @@ class DiscoveryListener:
         while True:
             try:
                 data, addr = self.sock.recvfrom(1024)
-                msg = decode(data)
+                try:
+                    msg = decode(data)
+                except (ValueError, zlib.error):
+                    continue
+                if not isinstance(msg, dict):
+                    continue
                 if msg.get("t") == "host":
                     hid = msg.get("hid", addr[0])
+                    if not isinstance(hid, str):
+                        continue
                     self.hosts[hid] = {
                         "ip": addr[0],
                         "name": msg.get("name", "Unknown"),

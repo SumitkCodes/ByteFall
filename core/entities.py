@@ -23,7 +23,7 @@ class Player:
         # Reload
         "ammo", "reloading", "reload_timer",
         # Dash
-        "dash_cooldown",
+        "dash_cooldown", "dash_held", "ability_held", "speed_boost_timer",
         # Death screen
         "last_killer_pid",
     )
@@ -67,6 +67,9 @@ class Player:
         self.reloading = False
         self.reload_timer = 0.0
         self.dash_cooldown = 0.0
+        self.dash_held = False
+        self.ability_held = False
+        self.speed_boost_timer = 0.0
         self.last_killer_pid = -1
 
     def rect(self) -> pygame.Rect:
@@ -104,6 +107,7 @@ class Player:
             "rl": self.reloading,
             "rlt": round(self.reload_timer, 2),
             "dc": round(self.dash_cooldown, 2),
+            "boost": round(self.speed_boost_timer, 2),
             "lk": self.last_killer_pid,
             "rprog": round(1.0 - self.reload_timer / WEAPONS.get(self.weapon_id, WEAPONS["glock"]).reload_time, 2) if self.reloading else 0.0,
         }
@@ -143,6 +147,7 @@ class Player:
         p.reloading = data.get("rl", False)
         p.reload_timer = data.get("rlt", 0.0)
         p.dash_cooldown = data.get("dc", 0.0)
+        p.speed_boost_timer = data.get("boost", 0.0)
         p.last_killer_pid = data.get("lk", -1)
         return p
 

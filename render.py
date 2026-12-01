@@ -249,6 +249,23 @@ def draw_ground_decals(screen, decals: list):
         screen.blit(surf, (x - r, y - r))
 
 
+def draw_buffs(screen, buffs: list):
+    colors = {"health": (92, 232, 144), "ammo": (255, 210, 95), "speed": (95, 203, 255)}
+    labels = {"health": "HP", "ammo": "AMMO", "speed": "FAST"}
+    font = pygame.font.Font(None, 17)
+    for buff in buffs:
+        kind = buff.get("kind")
+        if kind not in colors:
+            continue
+        x, y = int(buff["x"]), int(buff["y"])
+        color = colors[kind]
+        pygame.draw.circle(screen, (7, 14, 24), (x, y), 24)
+        pygame.draw.circle(screen, color, (x, y), 21, 3)
+        pygame.draw.circle(screen, (25, 39, 53), (x, y), 17)
+        label = font.render(labels[kind], True, color)
+        screen.blit(label, label.get_rect(center=(x, y)))
+
+
 def draw_particles(screen, particles: list):
     for p in particles:
         life_ratio = max(0, p["life"] / p["max_life"]) if p.get("max_life") else 0
@@ -985,6 +1002,10 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", play
             label = f"E  {ability.upper()}  {'READY' if ready else f'{int(charge)}%'}"
             ability_txt = small_font.render(label, True, (223, 247, 255) if ready else (188, 207, 219))
             screen.blit(ability_txt, ability_txt.get_rect(center=(box.centerx, box.centery - 4)))
+            boost = me.get("boost", 0)
+            if boost > 0:
+                boost_txt = small_font.render(f"SPEED BOOST  {boost:.0f}s", True, (125, 220, 255))
+                screen.blit(boost_txt, boost_txt.get_rect(midbottom=(SCREEN_W // 2, box.top - 8)))
     if mode_name:
         mn = small_font.render(f"{mode_name}", True, (200, 200, 255))
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 12))
@@ -1089,6 +1110,7 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
     # Ground layer (decals)
     if state.get("ground_decals"):
         draw_ground_decals(world, state["ground_decals"])
+    draw_buffs(world, state.get("buffs", []))
 
     # Trajectory guide for Spectre's bouncing bullets (currently hidden).
     # me = state.get("p", {}).get(str(local_pid)) if state else None

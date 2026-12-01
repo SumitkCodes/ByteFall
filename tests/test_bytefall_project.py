@@ -135,6 +135,34 @@ class BytefallProjectTests(unittest.TestCase):
         self.assertTrue(can_join(3))
         self.assertFalse(can_join(4))
 
+    def test_every_map_spawn_has_room_for_the_player(self):
+        import pygame
+        from config import PLAYER_SIZE
+        from core.maps import MAPS
+
+        for map_id, game_map in MAPS.items():
+            walls = [pygame.Rect(*wall) for wall in game_map.walls]
+            for index, (x, y) in enumerate(game_map.spawns):
+                with self.subTest(map=map_id, spawn=index):
+                    player = pygame.Rect(x - PLAYER_SIZE // 2, y - PLAYER_SIZE // 2, PLAYER_SIZE, PLAYER_SIZE)
+                    self.assertFalse(any(player.colliderect(wall) for wall in walls))
+
+    def test_generated_map_spawns_are_clear_and_distinct(self):
+        import pygame
+        from config import PLAYER_SIZE
+        from core.mapgen import GenConfig, MapGenerator
+
+        for spread in ("corners", "spread", "random"):
+            for seed in range(5):
+                with self.subTest(spread=spread, seed=seed):
+                    game_map = MapGenerator(GenConfig(spawn_spread=spread), seed=seed).generate()
+                    self.assertGreaterEqual(len(game_map.spawns), 4)
+                    self.assertEqual(len(game_map.spawns), len(set(game_map.spawns)))
+                    walls = [pygame.Rect(*wall) for wall in game_map.walls]
+                    for x, y in game_map.spawns:
+                        player = pygame.Rect(x - PLAYER_SIZE // 2, y - PLAYER_SIZE // 2, PLAYER_SIZE, PLAYER_SIZE)
+                        self.assertFalse(any(player.colliderect(wall) for wall in walls))
+
     def test_new_players_spawn_with_a_full_magazine(self):
         from core.characters import get_character
         from core.entities import Player
@@ -231,6 +259,52 @@ class BytefallProjectTests(unittest.TestCase):
 
         self.assertEqual([decode(packet)["seq"] for packet in packets], [1])
         self.assertEqual(client.last_seq, 1)
+
+    def test_lan_scan_ignores_bad_packets_and_finds_beacon(self):
+        import socket
+        from net.discovery import DiscoveryBeacon, DiscoveryListener
+
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        with patch("net.discovery.BROADCAST_PORT", port):
+            listener = DiscoveryListener()
+            beacon = DiscoveryBeacon(game_name="BYTEFALL")
+            sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.addCleanup(listener.close)
+            self.addCleanup(beacon.close)
+            self.addCleanup(sender.close)
+            sender.sendto(b"invalid packet", ("127.0.0.1", port))
+            beacon.set_extra(map="Warehouse", players=2)
+            with patch.object(beacon, "_broadcast_addrs", return_value=["127.0.0.1"]):
+                beacon.tick()
+            for _ in range(20):
+                listener.pump()
+                if listener.hosts:
+                    break
+                time.sleep(0.01)
+            self.assertIn(beacon.host_id, listener.hosts)
+            self.assertEqual(listener.hosts[beacon.host_id]["players"], 2)
+
+    def test_clicking_visible_lan_server_starts_join_flow(self):
+        import pygame
+        from types import SimpleNamespace
+        from scenes.menu import MenuScene
+        from scenes.char_select import CharSelectScene
+
+        screen = pygame.display.set_mode((1280, 720))
+        menu = MenuScene(screen, pygame.time.Clock())
+        menu.show_browser = True
+        menu.discovery = SimpleNamespace(hosts={"host-1": {"ip": "127.0.0.1", "port": 5555,
+                                                            "name": "BYTEFALL", "players": 1, "map": "Warehouse"}},
+                                         pump=lambda: None)
+        menu.draw()
+        click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1})
+        with patch("pygame.mouse.get_pos", return_value=(640, 156)), patch("scenes.menu._save_username"):
+            menu.handle_event(click)
+        self.assertIsInstance(menu.next_scene, CharSelectScene)
+        self.assertEqual(menu.next_scene.host_ip, "127.0.0.1")
 
     def test_first_authoritative_arena_snapshot_renders(self):
         import pygame
@@ -436,6 +510,152 @@ class BytefallProjectTests(unittest.TestCase):
             self.assertEqual(player.dash_cooldown, 0.0)
             self.assertEqual(player.spawn_timer, 0.0)
             self.assertEqual(player.last_killer_pid, -1)
+
+    def test_held_dash_ends_and_shooting_resumes(self):
+        import pygame
+        from core.characters import get_character
+        from core.entities import Player
+        from core.weapon import WEAPONS
+        from scenes.host_arena import HostArena
+
+        with patch("scenes.host_arena.HostNet", _FakeHostNet), patch("scenes.host_arena.DiscoveryBeacon", _FakeBeacon):
+            arena = HostArena(pygame.display.set_mode((1280, 720)), pygame.time.Clock())
+            char = get_character("nova")
+            player = Player(1, 640, 360, char.color, char.id)
+            arena.players[1] = player
+            arena.net.inputs[1] = {"k": "d", "m": [1000, 360], "f": True, "sp": True}
+
+            arena.update(0.016)
+            self.assertGreater(player.dash_cooldown, 0.15)
+            self.assertEqual(player.ammo, WEAPONS[player.weapon_id].max_ammo)
+
+            for _ in range(45):
+                arena.update(0.016)
+            self.assertEqual(player.dash_cooldown, 0.0)
+            self.assertLess(player.ammo, WEAPONS[player.weapon_id].max_ammo)
+
+            arena.net.inputs[1]["sp"] = False
+            arena.update(0.016)
+            arena.net.inputs[1]["sp"] = True
+            arena.update(0.016)
+            self.assertGreater(player.dash_cooldown, 0.15)
+
+    def test_held_ability_activates_once_and_then_ends(self):
+        import pygame
+        from core.abilities import ABILITIES
+        from core.characters import character_list
+        from core.entities import Player
+        from scenes.host_arena import HostArena
+
+        screen = pygame.display.set_mode((1280, 720))
+        with patch("scenes.host_arena.HostNet", _FakeHostNet), patch("scenes.host_arena.DiscoveryBeacon", _FakeBeacon), patch.dict("os.environ", {"BYTEFALL_TEST": "1"}):
+            for char in character_list():
+                with self.subTest(character=char.id):
+                    arena = HostArena(screen, pygame.time.Clock())
+                    player = Player(1, 500, 360, char.color, char.id)
+                    player.ability_id = char.ability_id
+                    arena.players[1] = player
+                    arena.net.inputs[1] = {"k": "", "m": [800, 360], "u": True, "f": False, "sp": False}
+                    ability = ABILITIES[char.ability_id]
+                    with patch.object(ability, "on_activate", wraps=ability.on_activate) as activate:
+                        for _ in range(650):
+                            arena.update(0.05)
+                        self.assertEqual(activate.call_count, 1)
+                    self.assertFalse(player.ult_active)
+
+                    arena.net.inputs[1]["u"] = False
+                    arena.update(0.05)
+                    arena.net.inputs[1]["u"] = True
+                    arena.update(0.05)
+                    self.assertTrue(player.ult_active or player.charge < 100)
+
+    def test_spectre_phase_barrage_ends_within_one_short_fight(self):
+        import pygame
+        from core.abilities import ABILITIES
+        from scenes.host_arena import HostArena
+
+        with patch("scenes.host_arena.HostNet", _FakeHostNet), patch("scenes.host_arena.DiscoveryBeacon", _FakeBeacon):
+            arena = HostArena(pygame.display.set_mode((1280, 720)), pygame.time.Clock(), char_id="spectre")
+            player = arena.players[0]
+            player.charge = 100
+            ABILITIES[player.ability_id].on_activate(player, arena)
+            self.assertTrue(player.ult_active)
+            for _ in range(180):
+                arena.update(0.05)
+            self.assertFalse(player.ult_active)
+            self.assertIsNone(arena.screen_effect)
+
+    def test_player_kill_and_respawn_restore_clean_movement(self):
+        import pygame
+        from core.characters import get_character
+        from core.entities import Player
+        from core.weapon import WEAPONS
+        from scenes.host_arena import HostArena
+
+        with patch("scenes.host_arena.HostNet", _FakeHostNet), patch("scenes.host_arena.DiscoveryBeacon", _FakeBeacon):
+            arena = HostArena(pygame.display.set_mode((1280, 720)), pygame.time.Clock())
+            shooter = arena.players[0]
+            shooter.x, shooter.y = 400, 360
+            char = get_character("nova")
+            victim = Player(1, 510, 360, char.color, char.id)
+            victim.speed_boost_timer = 5.0
+            arena.players[1] = victim
+            for _ in range(4):
+                arena._fire_weapon(0, 0.0)
+            arena.update(0.12)
+
+            self.assertFalse(victim.alive)
+            self.assertEqual(victim.deaths, 1)
+            self.assertEqual(shooter.kills, 1)
+            self.assertGreater(victim.respawn_timer, 0)
+            self.assertFalse(arena._build_state()["p"]["1"]["al"])
+
+            for _ in range(60):
+                arena.update(0.05)
+            self.assertTrue(victim.alive)
+            self.assertEqual(victim.hp, victim.max_hp)
+            self.assertEqual(victim.ammo, WEAPONS[victim.weapon_id].max_ammo)
+            self.assertEqual((victim.kb_x, victim.kb_y), (0.0, 0.0))
+            self.assertEqual(victim.speed_boost_timer, 0.0)
+            self.assertEqual((victim.x, victim.y), arena.map.spawns[1])
+            self.assertGreater(victim.spawn_timer, 0)
+
+    def test_random_buffs_spawn_and_expire_after_pickup(self):
+        import pygame
+        from core.weapon import WEAPONS
+        from scenes.host_arena import HostArena
+
+        with patch("scenes.host_arena.HostNet", _FakeHostNet), patch("scenes.host_arena.DiscoveryBeacon", _FakeBeacon):
+            arena = HostArena(pygame.display.set_mode((1280, 720)), pygame.time.Clock())
+            arena.buff_spawn_timer = 0.0
+            arena.update(0.05)
+            self.assertEqual(len(arena.buffs), 1)
+            spawned = arena.buffs[0]
+            pickup_rect = pygame.Rect(spawned["x"] - 16, spawned["y"] - 16, 32, 32)
+            self.assertFalse(any(pickup_rect.colliderect(wall) for wall in arena.walls))
+            self.assertEqual(len(arena._build_state()["buffs"]), 1)
+            arena.draw()
+
+            player = arena.players[0]
+            player.x, player.y = 640, 360
+            for kind in ("health", "ammo", "speed"):
+                with self.subTest(kind=kind):
+                    player.hp = 50
+                    player.ammo = 0
+                    player.speed_boost_timer = 0.0
+                    arena.buffs = [{"id": 100, "kind": kind, "x": player.x, "y": player.y, "life": 10.0}]
+                    arena.update(0.05)
+                    self.assertEqual(arena.buffs, [])
+                    if kind == "health":
+                        self.assertEqual(player.hp, 85)
+                    elif kind == "ammo":
+                        self.assertEqual(player.ammo, WEAPONS[player.weapon_id].max_ammo)
+                    else:
+                        self.assertGreater(player.speed_boost_timer, 4.9)
+                        self.assertGreater(arena._build_state()["p"]["0"]["boost"], 0)
+                        for _ in range(110):
+                            arena.update(0.05)
+                        self.assertEqual(player.speed_boost_timer, 0.0)
 
     def test_cipher_data_lance_never_hits_behind_its_origin(self):
         import pygame

@@ -248,8 +248,8 @@ class MenuScene:
                     return
                 if self.discovery:
                     hosts = list(self.discovery.hosts.items())
-                    y = 160
-                    for i, (hid, info) in enumerate(hosts[:8]):
+                    y = 155
+                    for i, (hid, info) in enumerate(hosts[:6]):
                         rect = pygame.Rect(self.screen.get_width() // 2 - 160, y + i * 56, 320, 48)
                         if rect.collidepoint(mx, my):
                             self._enter_join(info["ip"])

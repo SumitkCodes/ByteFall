@@ -56,6 +56,10 @@ class HostArena:
         self.particles = []
         self.ground_decals = []
         self.bombs = []
+        self.buffs = []
+        self.buff_spawn_timer = 6.0
+        self._next_buff_id = 1
+        self._buff_spots = self._make_buff_spots()
         self.shake = None
         self.screen_effect = None
         self.ability_popup = None
@@ -188,6 +192,58 @@ class HostArena:
             players=len(self.players),
             mode=self.mode.name,
         )
+
+    def _make_buff_spots(self):
+        width, height = self.screen.get_size()
+        spots = []
+        for x in range(80, width - 79, 80):
+            for y in range(80, height - 79, 80):
+                space = pygame.Rect(x - PLAYER_SIZE // 2, y - PLAYER_SIZE // 2, PLAYER_SIZE, PLAYER_SIZE)
+                if not any(space.colliderect(wall) for wall in self.walls):
+                    spots.append((x, y))
+        return spots
+
+    def _tick_buffs(self, dt):
+        self.buff_spawn_timer -= dt
+        if self.buff_spawn_timer <= 0:
+            self.buff_spawn_timer = 10.0
+            if len(self.buffs) < 2:
+                spots = [spot for spot in self._buff_spots
+                         if all(math.hypot(spot[0] - buff["x"], spot[1] - buff["y"]) > 80 for buff in self.buffs)]
+                if spots:
+                    x, y = random.choice(spots)
+                    self.buffs.append({"id": self._next_buff_id, "kind": random.choice(("health", "ammo", "speed")),
+                                       "x": x, "y": y, "life": 18.0})
+                    self._next_buff_id += 1
+
+        remaining = []
+        for buff in self.buffs:
+            buff["life"] -= dt
+            if buff["life"] <= 0:
+                continue
+            collected = False
+            for player in self.players.values():
+                if not player.alive or math.hypot(player.x - buff["x"], player.y - buff["y"]) > PLAYER_SIZE // 2 + 14:
+                    continue
+                kind = buff["kind"]
+                if kind == "health" and player.hp < player.max_hp:
+                    player.hp = min(player.max_hp, player.hp + 35)
+                elif kind == "ammo" and player.ammo < WEAPONS.get(player.weapon_id, WEAPONS["glock"]).max_ammo:
+                    player.ammo = WEAPONS.get(player.weapon_id, WEAPONS["glock"]).max_ammo
+                    player.reloading = False
+                    player.reload_timer = 0.0
+                elif kind == "speed":
+                    player.speed_boost_timer = 5.0
+                else:
+                    continue
+                collected = True
+                self.vfx.append({"type": "burst", "x": buff["x"], "y": buff["y"],
+                                 "color": {"health": (92, 232, 144), "ammo": (255, 210, 95), "speed": (95, 203, 255)}[kind],
+                                 "life": 0.35, "max_life": 0.35, "radius": 30})
+                break
+            if not collected:
+                remaining.append(buff)
+        self.buffs = remaining
 
     # ------------------------------------------------------------------
     # Simulation
@@ -344,6 +400,9 @@ class HostArena:
                     p.reloading = False
                     p.reload_timer = 0.0
                     p.dash_cooldown = 0.0
+                    p.speed_boost_timer = 0.0
+                    p.kb_x = 0.0
+                    p.kb_y = 0.0
                     p.last_killer_pid = -1
                     p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]
                 continue
@@ -359,14 +418,18 @@ class HostArena:
                 p.spawn_timer -= dt
                 if p.spawn_timer < 0:
                     p.spawn_timer = 0.0
+            if p.speed_boost_timer > 0:
+                p.speed_boost_timer = max(0.0, p.speed_boost_timer - dt)
 
             inp = self.local_input if pid == 0 else self.net.inputs.get(pid, {})
 
             # Ability activation
-            if inp.get("u") and p.charge >= 100.0 and not p.ult_active:
+            ability_pressed = bool(inp.get("u"))
+            if ability_pressed and not p.ability_held and p.charge >= 100.0 and not p.ult_active:
                 ability = ABILITIES.get(p.ability_id)
                 if ability:
                     ability.on_activate(p, self)
+            p.ability_held = ability_pressed
 
             # Ability tick
             if p.ult_active:
@@ -425,24 +488,26 @@ class HostArena:
                 vy *= f
 
             # Dash activation
-            if inp.get("sp") and p.dash_cooldown <= 0 and (vx != 0 or vy != 0):
+            dash_pressed = bool(inp.get("sp"))
+            if dash_pressed and not p.dash_held and p.dash_cooldown <= 0 and (vx != 0 or vy != 0):
                 p.dash_cooldown = 0.3
+            p.dash_held = dash_pressed
 
             # Ability + dash movement modifiers
-            speed_mult = 1.0
+            speed_mult = 1.3 if p.speed_boost_timer > 0 else 1.0
             block_move = False
             is_dashing = p.dash_cooldown > 0.15
             if is_dashing:
-                speed_mult = 2.5
+                speed_mult = max(speed_mult, 2.5)
             if p.ult_active:
                 if p.ability_id == "truth_nuke" and p.ult_data.get("phase") == "aim":
                     block_move = True
                 elif p.ability_id == "open_bar" and p.ult_data.get("phase") == "boating":
-                    speed_mult = 1.8
+                    speed_mult = max(speed_mult, 1.8)
                 elif p.ability_id == "chi_blast" and p.ult_data.get("phase") == "windup":
                     block_move = True
                 elif p.ability_id == "directors_cut":
-                    speed_mult = 1.67
+                    speed_mult = max(speed_mult, 1.67)
 
             if not block_move:
                 p.x += (vx * PLAYER_SPEED * speed_mult + p.kb_x) * dt
@@ -494,6 +559,9 @@ class HostArena:
                     self._fire_weapon(pid, p.angle)
             else:
                 p.cooldown -= dt
+            p.dash_cooldown = max(0.0, p.dash_cooldown - dt)
+
+        self._tick_buffs(dt)
 
         # Update hack packets (Vector)
         new_packets = []
@@ -657,6 +725,7 @@ class HostArena:
         state["hack_packets"] = [hp.to_dict() for hp in self.hack_packets[-MAX_HACKS:]]
         state["vfx"] = [dict(v) for v in self.vfx[-MAX_VFX:]]
         state["bombs"] = self.bombs[-4:]
+        state["buffs"] = [dict(buff) for buff in self.buffs]
         state["particles"] = self.particles[-MAX_PARTICLES:]
         state["shake"] = self.shake
         state["ground_decals"] = self.ground_decals[-MAX_DECALS:]
@@ -682,6 +751,8 @@ class HostArena:
         self.reels = []
         self.vfx = []
         self.bombs = []
+        self.buffs = []
+        self.buff_spawn_timer = 6.0
         self.particles = []
         self.ground_decals = []
         self.shake = None
@@ -710,6 +781,9 @@ class HostArena:
             p.reloading = False
             p.reload_timer = 0.0
             p.dash_cooldown = 0.0
+            p.speed_boost_timer = 0.0
+            p.dash_held = False
+            p.ability_held = False
             p.spawn_timer = 0.0
             p.last_killer_pid = -1
             p.x, p.y = self.map.spawns[pid % len(self.map.spawns)]

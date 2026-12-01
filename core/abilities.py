@@ -83,9 +83,9 @@ def _vector_activate(p, arena):
 
 def _spectre_activate(p, arena):
     p.ult_active = True
-    p.ult_timer = 30.0
+    p.ult_timer = 8.0
     p.ult_data = {"shots": 0, "max_shots": 15, "phase": "active"}
-    arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 30.0}
+    arena.screen_effect = {"type": "desaturate", "owner": p.pid, "life": 8.0}
     arena.ability_popup = {"name": "Spectre - Phase Barrage", "life": 1.5, "color": (255, 140, 0)}
 
 

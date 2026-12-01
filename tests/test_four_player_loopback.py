@@ -50,6 +50,24 @@ class FourPlayerLoopbackTest(unittest.TestCase):
         self.assertTrue(all(any(msg["t"] == "state" and msg["chat"][-1]["text"] == "hello from player 2" for msg in batch) for batch in snapshots))
         self.assertTrue(all(any(msg["t"] == "state" and msg["p"]["3"]["sk"] == 2 for msg in batch) for batch in snapshots))
 
+        shooter = arena.players[0]
+        victim = arena.players[1]
+        shooter.x, shooter.y = 400, 360
+        victim.x, victim.y = 510, 360
+        victim.spawn_timer = 0.0
+        arena.net.inputs[1] = {"k": "", "m": [510, 360], "f": False}
+        for _ in range(4):
+            arena._fire_weapon(0, 0.0)
+        arena.update(0.12)
+        self.assertFalse(victim.alive)
+        arena.net.broadcast(arena._build_state())
+        self.assertTrue(any(msg["t"] == "state" and not msg["p"]["1"]["al"] for msg in self._messages(clients[0])))
+        for _ in range(60):
+            arena.update(0.05)
+        self.assertTrue(victim.alive)
+        arena.net.broadcast(arena._build_state())
+        self.assertTrue(any(msg["t"] == "state" and msg["p"]["1"]["al"] for msg in self._messages(clients[0])))
+
         clients[3].join("warden", "Extra")
         self._pump(arena)
         self.assertEqual(len(arena.players), 4)
