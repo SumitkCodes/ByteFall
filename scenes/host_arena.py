@@ -109,6 +109,8 @@ class HostArena:
     # Network
     # ------------------------------------------------------------------
     def handle_packets(self):
+        # All remote commands arrive here. The host maps the sender's UDP
+        # endpoint to a player before accepting controls, chat, or leave.
         for data, addr in self.net.pump():
             try:
                 msg = decode(data)
@@ -116,6 +118,7 @@ class HostArena:
                 continue
             t = msg.get("t")
             if t == "join":
+                # A late join enters the running match after ID assignment.
                 existing_pid = self.net.pid_for_addr(addr)
                 if existing_pid is not None:
                     self.net.send(addr, {"t": "assign", "id": existing_pid})
@@ -149,6 +152,7 @@ class HostArena:
             elif t == "input":
                 pid = self.net.pid_for_addr(addr)
                 if pid in self.net.inputs:
+                    # Keep the latest controls; the host simulates the result.
                     self.net.inputs[pid] = msg
             elif t == "chat":
                 pid = self.net.pid_for_addr(addr)
@@ -163,6 +167,7 @@ class HostArena:
                     self.players.pop(pid, None)
 
     def _add_chat(self, pid, text):
+        # The host validates, rate-limits, orders, and echoes chat in snapshots.
         if pid not in self.players:
             return
         message = sanitize_message(text)
@@ -352,6 +357,8 @@ class HostArena:
         })
 
     def update(self, dt: float):
+        # One authority advances movement, abilities, damage, buffs, and respawns
+        # for both local host input and each remote player's latest input.
         self._check_timeouts()
 
         if self.paused or not self.mode.running:
@@ -706,13 +713,14 @@ class HostArena:
         }
 
     def _build_state(self):
+        # Clients render this result; they do not decide hits or scores.
         state = build_state(self.players, self.bullets, self._get_map_state())
         state["mode"] = self.mode.name
         state["timer"] = self.mode.timer
         state["hits"] = self.hits
         state["beams"] = self.beams
         state["reels"] = [r if isinstance(r, dict) else r.to_dict() for r in self.reels]
-        # Aggressively cap arrays so compressed UDP packet stays well under MTU
+        # Cap visual arrays to keep compressed UDP snapshots small.
         MAX_VFX = 12
         MAX_PARTICLES = 15
         MAX_DECALS = 8
@@ -897,6 +905,7 @@ class HostArena:
             self._broadcast_accum += dt
             if self._broadcast_accum >= self._broadcast_interval:
                 self._broadcast_accum -= self._broadcast_interval
+                # Send the current authoritative match state about 30 times/s.
                 # Process hits for local visuals before clearing
                 for hit in self.hits:
                     self.damage_numbers.append({

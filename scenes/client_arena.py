@@ -45,6 +45,7 @@ class ClientArena:
         }
 
     def handle_packets(self):
+        # Apply the host's player ID and most recent accepted world snapshot.
         for data in self.net.pump():
             try:
                 msg = decode(data)
@@ -93,6 +94,8 @@ class ClientArena:
             mx, my = pygame.mouse.get_pos()
             fire = pygame.mouse.get_pressed()[0]
             from core.utils import keys_to_str
+            # Send controls, aim, fire, ability, reload, and dash; the host
+            # performs the actual movement and combat calculations.
             self.net.send({
                 "t": "input",
                 "i": self.my_pid,
@@ -169,6 +172,7 @@ class ClientArena:
                     self.screen = pygame.display.get_surface()
                 consumed, submitted = self.chat.handle_event(event)
                 if submitted:
+                    # Chat follows the same client-to-host UDP path as controls.
                     self.net.send({"t": "chat", "text": submitted})
                 if consumed:
                     continue

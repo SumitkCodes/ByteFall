@@ -8,6 +8,7 @@ COMPRESS_THRESHOLD = 512
 def encode(msg: dict) -> bytes:
     """Serialize a dict to compact JSON bytes; compress large payloads with zlib."""
     raw = json.dumps(msg, separators=(",", ":"), default=list).encode()
+    # First byte is a format flag: 0 = plain JSON, 1 = zlib-compressed JSON.
     if len(raw) > COMPRESS_THRESHOLD:
         compressed = zlib.compress(raw, level=6)
         if len(compressed) < len(raw):
@@ -25,8 +26,8 @@ def decode(data: bytes) -> dict:
 
 
 def build_state(players: dict, bullets: list, map_data=None) -> dict:
-    """Build the authoritative state snapshot sent every frame.
-    Walls are omitted because clients load them from the map ID."""
+    """Build the host's player, bullet, and map snapshot for clients."""
+    # Short keys keep each frequently sent UDP snapshot small.
     state = {
         "t": "state",
         "v": 2,

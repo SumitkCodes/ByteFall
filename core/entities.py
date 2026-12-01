@@ -77,6 +77,7 @@ class Player:
         return pygame.Rect(self.x - r, self.y - r, PLAYER_SIZE, PLAYER_SIZE)
 
     def to_dict(self) -> dict:
+        # Public player state serialized into each host snapshot.
         return {
             "pid": self.pid,
             "x": self.x,

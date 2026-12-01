@@ -5,7 +5,7 @@ import zlib
 from net.protocol import encode, decode
 from core.utils import get_ip
 
-BROADCAST_PORT = 5554
+BROADCAST_PORT = 5554  # Game discovery only; gameplay uses UDP 5555.
 BEACON_INTERVAL = 1.0
 HOST_TIMEOUT = 5.0
 
@@ -31,6 +31,7 @@ class DiscoveryBeacon:
         self._extra = kwargs
 
     def _broadcast_addrs(self):
+        # Try global broadcast and the selected LAN adapter's subnet broadcast.
         addrs = ["255.255.255.255"]
         ip = get_ip()
         if ip and ip != "127.0.0.1":
@@ -40,6 +41,7 @@ class DiscoveryBeacon:
         return addrs
 
     def tick(self):
+        # One small announcement per second lets Join scan find this host.
         now = time.time()
         if now - self._last_send < BEACON_INTERVAL:
             return
@@ -88,6 +90,7 @@ class DiscoveryListener:
                 if not isinstance(msg, dict):
                     continue
                 if msg.get("t") == "host":
+                    # The packet's source IP is the address clients join.
                     hid = msg.get("hid", addr[0])
                     if not isinstance(hid, str):
                         continue
@@ -101,7 +104,7 @@ class DiscoveryListener:
                     }
             except BlockingIOError:
                 break
-        # Prune stale
+        # Remove hosts that have stopped announcing for five seconds.
         stale = [hid for hid, info in self.hosts.items()
                  if now - info["last_seen"] > HOST_TIMEOUT]
         for hid in stale:

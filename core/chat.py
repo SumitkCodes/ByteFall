@@ -5,6 +5,7 @@ MAX_MESSAGE_LENGTH = 120
 
 
 def sanitize_message(value) -> str:
+    # Called again by the host before chat is shared with every player.
     if not isinstance(value, str):
         return ""
     return " ".join(value.split())[:MAX_MESSAGE_LENGTH]

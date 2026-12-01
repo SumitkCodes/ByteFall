@@ -354,6 +354,8 @@ class ClientLobby:
         self.my_pid = None
 
         self.net = ClientNet(host_ip)
+        # Reuse this socket in the arena so the host still recognizes its
+        # (IP, source port) as the same player after the join handshake.
         self.net.join(char_id, username, skin)
 
         self.lobby_data = None
@@ -371,6 +373,7 @@ class ClientLobby:
         self._pulse = 0.0
 
     def handle_packets(self):
+        # assign gives us an ID; start or a live state enters the match.
         for data in self.net.pump():
             try:
                 msg = decode(data)
