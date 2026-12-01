@@ -4,6 +4,7 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 from core.display import init
+from core.assets import asset_path
 from scenes.menu import MenuScene
 
 
@@ -17,6 +18,10 @@ def run_game():
     except Exception as e:
         print(f"[AUDIO] Mixer init failed: {e}")
     init()
+    try:
+        pygame.display.set_icon(pygame.image.load(asset_path("bytefall_icon.png")))
+    except (OSError, pygame.error) as error:
+        print(f"[DISPLAY] Icon unavailable: {error}")
     screen = pygame.display.get_surface()
     clock = pygame.time.Clock()
 

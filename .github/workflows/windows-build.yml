@@ -35,7 +35,7 @@ jobs:
       - name: Build executable
         run: >-
           python -m PyInstaller --noconfirm --clean --onefile --windowed
-          --name BYTEFALL --add-data "assets;assets"
+          --name BYTEFALL --icon assets/bytefall.ico --add-data "assets;assets"
           --collect-submodules scenes --collect-submodules core
           --collect-submodules net main.py
       - uses: actions/upload-artifact@v4

@@ -744,10 +744,10 @@ class HostArena:
         )
         self.screen.blit(tip, (12, self.screen.get_height() - 28))
 
-        if len(self.players) < 2 and not self.game_over_data:
-            waiting_font = pygame.font.Font(None, 38)
-            waiting = waiting_font.render("Waiting for an opponent — explore and test your controls", True, (120, 220, 255))
-            panel = waiting.get_rect(center=(self.screen.get_width() // 2, 38)).inflate(28, 16)
+        if len(self.players) < 2 and not self.game_over_data and not self.paused:
+            waiting_font = pygame.font.Font(None, 30)
+            waiting = waiting_font.render("WAITING FOR PLAYERS  |  Share the host IP below", True, (205, 240, 255))
+            panel = waiting.get_rect(center=(self.screen.get_width() // 2, 98)).inflate(28, 14)
             pygame.draw.rect(self.screen, (12, 20, 32), panel, border_radius=10)
             pygame.draw.rect(self.screen, (60, 170, 220), panel, 2, border_radius=10)
             self.screen.blit(waiting, waiting.get_rect(center=panel.center))

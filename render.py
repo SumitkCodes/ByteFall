@@ -894,7 +894,7 @@ def draw_ability_popup(screen, popup: dict):
 
 def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", players_state=None):
     _, medium, small_font = _fonts()
-    hint = small_font.render("WASD move | Mouse aim | Click shoot | E ability | R reload | Space dash | ESC menu", True, (160, 160, 160))
+    hint = small_font.render("WASD MOVE  |  MOUSE AIM/FIRE  |  E ABILITY", True, (205, 215, 225))
     screen.blit(hint, (12, 12))
     if local_pid is not None:
         col = PLAYER_COLORS[local_pid % len(PLAYER_COLORS)]

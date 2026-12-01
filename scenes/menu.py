@@ -324,7 +324,7 @@ class MenuScene:
         self.screen.blit(title_surf, (tx, ty))
 
         # Username field
-        label = self.small_font.render("Your Name:", True, (140, 140, 155))
+        label = self.small_font.render("Your Name:", True, (195, 205, 220))
         self.screen.blit(label, (self.username_box.x, self.username_box.y - 22))
         cursor_vis = (pygame.time.get_ticks() // 530) % 2 == 0
         _draw_input_field(self.screen, self.username_box, self.username, self.small_font,
@@ -341,7 +341,9 @@ class MenuScene:
 
         # IP hint
         local_ip = get_ip()
-        lip = self.small_font.render(f"Your IP: {local_ip}", True, (80, 80, 95))
+        credit = self.small_font.render("Game Made by LAYERFIVE", True, (190, 210, 225))
+        self.screen.blit(credit, credit.get_rect(midbottom=(w // 2, h - 16)))
+        lip = self.small_font.render(f"Your IP: {local_ip}", True, (155, 175, 195))
         self.screen.blit(lip, (w - lip.get_width() - 18, h - 28))
 
     # ------------------------------------------------------------------
@@ -394,13 +396,13 @@ class MenuScene:
                 t1 = self.small_font.render(line, True, (255, 255, 255))
                 self.screen.blit(t1, (rect.x + 14, rect.y + 6))
 
-                t2 = self.small_font.render(f"{info['ip']}:{info['port']}  {map_name}", True, (140, 145, 160))
+                t2 = self.small_font.render(f"{info['ip']}:{info['port']}  {map_name}", True, (185, 200, 215))
                 self.screen.blit(t2, (rect.x + 14, rect.y + 26))
 
             if not hosts:
-                wait = self.small_font.render("Scanning your local network...", True, (120, 120, 135))
+                wait = self.small_font.render("Scanning your local network...", True, (205, 215, 225))
                 self.screen.blit(wait, (w // 2 - wait.get_width() // 2, 250))
-                hint = self.small_font.render("Make sure the host is on the same WiFi.", True, (90, 90, 105))
+                hint = self.small_font.render("Make sure the host is on the same Wi-Fi.", True, (175, 195, 210))
                 self.screen.blit(hint, (w // 2 - hint.get_width() // 2, 280))
 
         # --- Manual IP section ---
@@ -429,7 +431,7 @@ class MenuScene:
                          (120, 50, 50), (255, 80, 80), hover=b_hover)
 
         # Hint
-        hint = self.small_font.render("Windows Firewall must allow UDP ports 5554 & 5555.", True, (65, 65, 80))
+        hint = self.small_font.render("Allow UDP ports 5554 and 5555 on the local network.", True, (160, 180, 200))
         self.screen.blit(hint, (w // 2 - hint.get_width() // 2, h - 28))
 
     def draw(self):

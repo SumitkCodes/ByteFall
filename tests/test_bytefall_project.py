@@ -208,14 +208,14 @@ class BytefallProjectTests(unittest.TestCase):
         self.assertFalse(client.is_timed_out())
 
     def test_client_ignores_packets_from_a_different_udp_endpoint(self):
-        from net.client import ClientNet
+        from net.client import ClientNet, PORT
         from net.protocol import decode, encode
 
         forged = encode({"t": "state", "seq": 999, "p": {}, "b": []})
         valid = encode({"t": "state", "seq": 1, "p": {}, "b": []})
         sock = _QueuedSocket([
-            (forged, ("10.0.0.99", 5555)),
-            (valid, ("10.0.0.2", 5555)),
+            (forged, ("10.0.0.99", PORT)),
+            (valid, ("10.0.0.2", PORT)),
         ])
         with patch("net.client.socket.socket", return_value=sock):
             client = ClientNet("10.0.0.2")
