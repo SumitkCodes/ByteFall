@@ -9,7 +9,7 @@ from core.chat import ChatOverlay
 
 class ClientArena:
     def __init__(self, screen, clock, host_ip: str = None, char_id: str = "vector",
-                 existing_net=None, existing_pid=None):
+                 existing_net=None, existing_pid=None, skin: int = 0):
         self.screen = screen
         self.clock = clock
         self.running = True
@@ -21,7 +21,7 @@ class ClientArena:
             self.connected = existing_pid is not None
         else:
             self.net = ClientNet(host_ip)
-            self.net.join(char_id)
+            self.net.join(char_id, skin=skin)
             self.my_pid = None
             self.connected = False
         self.state = None

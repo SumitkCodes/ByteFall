@@ -8,7 +8,7 @@ class Player:
     """Scalable player entity. Serializes to/from dict for network sync."""
 
     __slots__ = (
-        "pid", "x", "y", "angle", "hp", "max_hp", "color", "char_id",
+        "pid", "x", "y", "angle", "hp", "max_hp", "color", "char_id", "skin",
         "cooldown", "alive", "respawn_timer", "weapon_id",
         "score", "kills", "deaths",
         "kb_x", "kb_y",
@@ -28,7 +28,7 @@ class Player:
         "last_killer_pid",
     )
 
-    def __init__(self, pid: int, x: float, y: float, color: tuple, char_id: str = "mate1"):
+    def __init__(self, pid: int, x: float, y: float, color: tuple, char_id: str = "mate1", skin: int = 0):
         self.pid = pid
         self.x = float(x)
         self.y = float(y)
@@ -37,6 +37,10 @@ class Player:
         self.max_hp = float(PLAYER_HP)
         self.color = color
         self.char_id = char_id
+        try:
+            self.skin = max(0, min(2, int(skin)))
+        except (TypeError, ValueError, OverflowError):
+            self.skin = 0
         self.cooldown = 0.0
         self.alive = True
         self.respawn_timer = 0.0
@@ -78,6 +82,7 @@ class Player:
             "hp": self.hp,
             "c": list(self.color),
             "ch": self.char_id,
+            "sk": self.skin,
             "al": self.alive,
             "rt": self.respawn_timer,
             "w": self.weapon_id,
@@ -111,6 +116,7 @@ class Player:
             y=data["y"],
             color=tuple(data["c"]),
             char_id=data.get("ch", "mate1"),
+            skin=data.get("sk", 0),
         )
         p.angle = data["a"]
         p.hp = data["hp"]

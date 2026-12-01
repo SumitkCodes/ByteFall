@@ -26,7 +26,7 @@ def _is_bad_ip(ip: str) -> bool:
     # VMware / Hyper-V common ranges
     if ip.startswith("192.168.183.") or ip.startswith("192.168.159."):
         return True
-    # Link-local (APIPA) — not real LAN
+    # Link-local (APIPA) is not a usable LAN address here.
     if ip.startswith("169.254."):
         return True
     return False

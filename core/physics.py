@@ -22,7 +22,7 @@ def resolve_walls(x: float, y: float, size: int, walls: list) -> tuple[float, fl
             overlap_y = min(overlap_top, overlap_bottom)
 
             if overlap_x <= overlap_y:
-                # Resolve horizontally — push out of the side we overlap least
+                # Resolve horizontally by pushing out of the nearest side.
                 if rect.centerx < w.centerx:
                     x -= overlap_x
                 else:

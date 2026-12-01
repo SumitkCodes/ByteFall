@@ -72,7 +72,7 @@ def _draw_map_preview(screen, rect, walls, spawns, selected=False, hover=False):
     scale_x = inner.w / arena_w
     scale_y = inner.h / arena_h
 
-    # Draw walls — skip border walls that extend outside the arena bounds
+    # Draw walls; skip border walls outside the arena bounds.
     for w in walls:
         if w[0] < 0 or w[1] < 0 or w[0] + w[2] > 1280 or w[1] + w[3] > 720:
             continue  # skip border / out-of-bounds walls
@@ -99,11 +99,12 @@ def _draw_map_preview(screen, rect, walls, spawns, selected=False, hover=False):
 # Map Select Scene
 # ---------------------------------------------------------------------------
 class MapSelectScene:
-    def __init__(self, screen, clock, char_id: str = "vector", username: str = "Player"):
+    def __init__(self, screen, clock, char_id: str = "vector", username: str = "Player", skin: int = 0):
         self.screen = screen
         self.clock = clock
         self.char_id = char_id
         self.username = username
+        self.skin = skin
         self.running = True
 
         self.font_large = pygame.font.Font(None, 72)
@@ -150,7 +151,7 @@ class MapSelectScene:
         rows = (len(self.cards) + cols - 1) // cols
         total_h = rows * card_h + (rows - 1) * gap_y
         start_x = w // 2 - total_w // 2
-        # Keep grid below title — reserve 140px at top for title + gap
+        # Reserve 140px above the grid for the title.
         start_y = max(140, (h - total_h) // 2)
 
         for i, card in enumerate(self.cards):
@@ -227,7 +228,7 @@ class MapSelectScene:
     def _start_host(self, map_id):
         try:
             from scenes.host_arena import HostArena
-            next_scene = HostArena(self.screen, self.clock, map_id, self.char_id, username=self.username)
+            next_scene = HostArena(self.screen, self.clock, map_id, self.char_id, username=self.username, skin=self.skin)
         except OSError as error:
             self.error = f"Could not host: {error}. Close the other BYTEFALL host and try again."
             return False

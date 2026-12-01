@@ -4,7 +4,7 @@ Usage:
     .venv\Scripts\python test_local.py
 
 This spawns one host and two clients so the minimum-size match can start.
-Use your mouse to click between windows — whichever is focused receives input.
+Use your mouse to click between windows; whichever is focused receives input.
 """
 import subprocess
 import sys
@@ -28,7 +28,7 @@ def main():
     env_client_b["BYTEFALL_TEST"] = "1"
 
     print("=" * 50)
-    print("BYTEFALL — Local Multiplayer Test")
+    print("BYTEFALL | Local Multiplayer Test")
     print("=" * 50)
     print("Launching HOST instance  (top-left window)...")
     host_proc = subprocess.Popen([python, "main.py"], env=env_host)
@@ -44,7 +44,7 @@ def main():
         "2. BOTH CLIENT windows: click JOIN GAME → SCAN LAN → click your server\n"
         "   (Or type 127.0.0.1 if SCAN LAN doesn't show it.)\n"
     )
-    print("Tip: Click a window to give it focus — keyboard/mouse only control the focused window.")
+    print("Tip: Click a window to give it focus; keyboard and mouse control that window.")
     print("Press Ctrl+C here to stop all instances.\n")
 
     try:

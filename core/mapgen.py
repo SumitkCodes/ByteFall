@@ -10,7 +10,7 @@ COLS = 32   # 1280 / 40
 ROWS = 18   # 720 / 40
 
 # Minimum empty cells between any two walls (cells within this distance of a
-# wall are forbidden for new wall placement).  1 cell = 40 px gap — enough
+# wall are forbidden for new wall placement). One cell is a 40 px gap.
 # for a 48-px player to squeeze through without walls touching.
 CLEARANCE = 1
 
@@ -38,7 +38,7 @@ class MapGenerator:
                 self._place_spawns()
                 break
         else:
-            # Fallback — empty arena
+            # Fallback to an empty arena.
             self.grid = [[0 for _ in range(COLS)] for _ in range(ROWS)]
             self._place_spawns()
 

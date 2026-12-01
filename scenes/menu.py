@@ -34,7 +34,7 @@ def _save_username(name: str):
 
 
 # ---------------------------------------------------------------------------
-# Floating background head — gentle orbital motion around home position
+# Floating background head with gentle orbital motion.
 # ---------------------------------------------------------------------------
 class FloatingHead:
     def __init__(self, char, rel_x, rel_y, size, orbit_rx, orbit_ry,
@@ -72,7 +72,7 @@ class FloatingHead:
         bx = self.x + mouse_parallax[0] * self.depth
         by = self.y + mouse_parallax[1] * self.depth
 
-        # Soft radial glow — 3 thin ellipses only, very low alpha
+        # Soft radial glow with three thin rings.
         for r, alpha in ((self.size + 18, 12), (self.size + 10, 18), (self.size + 4, 25)):
             glow_color = (*self.char.color[:3], alpha)
             pygame.draw.ellipse(screen, glow_color,
@@ -176,7 +176,7 @@ class MenuScene:
         self.btn_font = pygame.font.Font(None, 42)
         self.small_font = pygame.font.Font(None, 26)
 
-        # Background heads — gentle orbital motion, won't drift off-screen
+        # Background heads orbit near fixed positions.
         chars = character_list()
         self.heads = self._build_heads(chars)
         self.grid_offset = 0.0
@@ -287,7 +287,7 @@ class MenuScene:
                         self.manual_ip += event.unicode
 
     # ------------------------------------------------------------------
-    # Draw — Main Menu
+    # Draw main menu.
     # ------------------------------------------------------------------
     def _layout_main(self, w, h):
         cx = w // 2
@@ -311,6 +311,12 @@ class MenuScene:
         for head in self.heads:
             head.draw(self.screen, (ppx, ppy))
 
+        panel = pygame.Rect(cx - 340, h // 2 - 96, 680, 245)
+        pygame.draw.rect(self.screen, (17, 25, 38), panel, border_radius=14)
+        pygame.draw.rect(self.screen, (48, 91, 116), panel, 2, border_radius=14)
+        pygame.draw.line(self.screen, (75, 210, 230), (panel.left + 22, panel.top), (panel.left + 148, panel.top), 3)
+        pygame.draw.line(self.screen, (75, 210, 230), (panel.right - 148, panel.bottom), (panel.right - 22, panel.bottom), 3)
+
         # Title
         title_text = "BYTEFALL"
         title_surf = self.title_font.render(title_text, True, (255, 255, 255))
@@ -322,6 +328,8 @@ class MenuScene:
             shadow.set_alpha(alpha)
             self.screen.blit(shadow, (tx + r, ty + r))
         self.screen.blit(title_surf, (tx, ty))
+        pygame.draw.line(self.screen, (43, 91, 115), (tx, ty + title_surf.get_height() + 7),
+                         (tx + title_surf.get_width(), ty + title_surf.get_height() + 7), 2)
 
         # Username field
         label = self.small_font.render("Your Name:", True, (195, 205, 220))
@@ -347,7 +355,7 @@ class MenuScene:
         self.screen.blit(lip, (w - lip.get_width() - 18, h - 28))
 
     # ------------------------------------------------------------------
-    # Draw — Browser
+    # Draw server browser.
     # ------------------------------------------------------------------
     def _draw_browser(self):
         w, h = self.screen.get_size()

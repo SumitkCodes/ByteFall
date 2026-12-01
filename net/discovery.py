@@ -10,7 +10,7 @@ HOST_TIMEOUT = 5.0
 
 
 def _host_id() -> str:
-    """Unique ID for this host process — survives across interfaces."""
+    """Unique ID for this host process across network interfaces."""
     return str(uuid.uuid4())[:8]
 
 

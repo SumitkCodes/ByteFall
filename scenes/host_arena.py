@@ -22,7 +22,7 @@ from render import draw_arena, draw_pause_menu
 
 class HostArena:
     def __init__(self, screen, clock, map_id: str = "warehouse", char_id: str = "vector",
-                 existing_net=None, existing_players=None, username: str = "Host"):
+                 existing_net=None, existing_players=None, username: str = "Host", skin: int = 0):
         self.screen = screen
         self.clock = clock
         self.running = True
@@ -35,14 +35,14 @@ class HostArena:
 
         if existing_net:
             self.net = existing_net
-            self.players = existing_players or {0: Player(0, *self.map.spawns[0], char.color, char_id)}
+            self.players = existing_players or {0: Player(0, *self.map.spawns[0], char.color, char_id, skin)}
             for p in self.players.values():
                 p.alive = True
                 p.hp = p.max_hp
                 p.x, p.y = self.map.spawns[p.pid % len(self.map.spawns)]
         else:
             self.net = HostNet()
-            self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id)}
+            self.players = {0: Player(0, *self.map.spawns[0], char.color, char_id, skin)}
         self.players[0].name = username
         self.bullets = []
         self.next_bid = 1
@@ -126,7 +126,7 @@ class HostArena:
                 from core.characters import get_character
                 char = get_character(char_id)
                 sx, sy = self.map.spawns[pid % len(self.map.spawns)]
-                self.players[pid] = Player(pid, sx, sy, char.color, char_id)
+                self.players[pid] = Player(pid, sx, sy, char.color, char_id, msg.get("sk", 0))
                 self.players[pid].ability_id = char.ability_id
                 self.players[pid].name = name
                 self.players[pid].spawn_timer = 2.0
@@ -467,7 +467,7 @@ class HostArena:
             p.kb_x *= max(0, 1 - 12 * dt)
             p.kb_y *= max(0, 1 - 12 * dt)
             p.x, p.y = resolve_walls(p.x, p.y, PLAYER_SIZE, self.walls)
-            # Handle inverted aim (Vector hack) — mouse aim 180° flipped
+            # Vector's hack flips mouse aim by 180 degrees.
             if p.aim_inverted:
                 p.angle = math.atan2(p.y - m[1], p.x - m[0])
             else:
@@ -739,7 +739,7 @@ class HostArena:
         tip_font = pygame.font.Font(None, 26)
         ip = get_ip()
         tip = tip_font.render(
-            f"HOSTING on {ip}:{PORT}  —  tell friends this IP",
+            f"HOSTING on {ip}:{PORT}  |  tell friends this IP",
             True, (255, 255, 255)
         )
         self.screen.blit(tip, (12, self.screen.get_height() - 28))

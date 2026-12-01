@@ -26,7 +26,7 @@ def decode(data: bytes) -> dict:
 
 def build_state(players: dict, bullets: list, map_data=None) -> dict:
     """Build the authoritative state snapshot sent every frame.
-    Walls are omitted — clients load them from map ID."""
+    Walls are omitted because clients load them from the map ID."""
     state = {
         "t": "state",
         "v": 2,

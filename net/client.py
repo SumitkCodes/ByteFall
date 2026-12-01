@@ -18,8 +18,8 @@ class ClientNet:
         self.connected_at = time.time()
         self.last_seq = 0
 
-    def join(self, char_id: str = "vector", name: str = "Player"):
-        self.send({"t": "join", "ch": char_id, "n": name})
+    def join(self, char_id: str = "vector", name: str = "Player", skin: int = 0):
+        self.send({"t": "join", "ch": char_id, "n": name, "sk": skin})
 
     def send(self, msg: dict):
         try:

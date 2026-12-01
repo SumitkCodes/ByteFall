@@ -144,6 +144,14 @@ class BytefallProjectTests(unittest.TestCase):
         player = Player(0, 100, 100, operator.color, operator.id)
         self.assertEqual(player.ammo, WEAPONS[player.weapon_id].max_ammo)
 
+    def test_suit_choice_survives_player_snapshot(self):
+        from core.entities import Player
+
+        player = Player(0, 100, 100, (0, 255, 255), "vector", skin=2)
+        self.assertEqual(player.to_dict()["sk"], 2)
+        self.assertEqual(Player.from_dict(player.to_dict()).skin, 2)
+        self.assertEqual(Player(1, 100, 100, (0, 255, 255), "vector", skin="bad").skin, 0)
+
     def test_chat_messages_are_normalized_and_bounded(self):
         import pygame
         from core.chat import ChatOverlay, sanitize_message

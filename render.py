@@ -25,16 +25,20 @@ _popcorn_cache = {}  # size -> surface
 _boat_orig = None
 _boat_cache = {}  # angle_deg -> surface
 _truth_nuke_img = None
+_arena_bg_cache = {}
 
 
 def _load_glock():
     global _glock_orig
     if _glock_orig is None:
-        path = asset_path("glock.png")
-        if os.path.exists(path):
-            _glock_orig = pygame.image.load(path).convert_alpha()
-        else:
-            _glock_orig = None
+        gun = pygame.Surface((44, 25), pygame.SRCALPHA)
+        pygame.draw.rect(gun, (5, 9, 16), (2, 5, 40, 12), border_radius=3)
+        pygame.draw.rect(gun, (89, 107, 123), (4, 6, 33, 8), border_radius=2)
+        pygame.draw.line(gun, (185, 212, 226), (7, 8), (34, 8), 2)
+        pygame.draw.rect(gun, (21, 30, 39), (32, 8, 10, 5))
+        pygame.draw.polygon(gun, (27, 37, 48), [(13, 14), (22, 14), (19, 24), (11, 24)])
+        pygame.draw.line(gun, (107, 129, 143), (13, 17), (19, 17), 2)
+        _glock_orig = gun
     return _glock_orig
 
 
@@ -50,9 +54,39 @@ def _get_rotated_glock(angle_degrees: float):
     return rotated
 
 
-def _get_head(char_id: str, size: int = 32):
+def _operator_sprite(char_id: str, size: int, skin: int = 0):
+    """Draw a readable top-down operator badge at game and menu sizes."""
+    char = get_character(char_id)
+    skin = max(0, min(2, int(skin)))
+    shell = ((31, 43, 60), (76, 89, 108), (190, 205, 217))[skin]
+    accent = char.color
+    sprite = pygame.Surface((size, size), pygame.SRCALPHA)
+    scale = size / 64
+    def point(x, y):
+        return (round(x * scale), round(y * scale))
+    def radius(value):
+        return max(1, round(value * scale))
+    pygame.draw.circle(sprite, (6, 11, 21), point(32, 32), radius(31))
+    pygame.draw.circle(sprite, accent, point(32, 32), radius(30), radius(3))
+    pygame.draw.circle(sprite, shell, point(32, 32), radius(25))
+    pygame.draw.circle(sprite, (14, 22, 34), point(32, 32), radius(21), radius(2))
+    # Two shoulder panels and a glass visor make the facing direction clear.
+    pygame.draw.polygon(sprite, accent, [point(8, 32), point(16, 21), point(23, 25), point(20, 43)])
+    pygame.draw.polygon(sprite, accent, [point(56, 32), point(48, 21), point(41, 25), point(44, 43)])
+    visor = pygame.Rect(*point(21, 16), radius(22), radius(15))
+    pygame.draw.rect(sprite, (8, 20, 31), visor, border_radius=radius(5))
+    pygame.draw.rect(sprite, (205, 243, 255), visor.inflate(-radius(5), -radius(5)), border_radius=radius(3))
+    pygame.draw.line(sprite, accent, point(24, 44), point(40, 44), radius(3))
+    marks = {"vector": "V", "nova": "N", "spectre": "S", "sentinel": "T", "cipher": "C", "warden": "W"}
+    font = pygame.font.Font(None, max(12, round(size * 0.32)))
+    mark = font.render(marks.get(char_id, "B"), True, (240, 248, 255))
+    sprite.blit(mark, mark.get_rect(center=point(32, 39)))
+    return sprite
+
+
+def _get_head(char_id: str, size: int = 32, skin: int = 0):
     """Load and cache a character head image, or return None for fallback."""
-    key = (char_id, size)
+    key = (char_id, size, skin)
     if key in _head_cache:
         return _head_cache[key]
 
@@ -73,13 +107,13 @@ def _get_head(char_id: str, size: int = 32):
         _head_cache[key] = scaled
         return scaled
     else:
-        _head_cache[key] = None
-        return None
+        _head_cache[key] = _operator_sprite(char_id, size, skin)
+        return _head_cache[key]
 
 
-def _get_ult_head(char_id: str, size: int = 32):
+def _get_ult_head(char_id: str, size: int = 32, skin: int = 0):
     """Load ult sprite (e.g. Sentinel meditation photo). Falls back to normal head."""
-    key = (char_id + "_ult", size)
+    key = (char_id + "_ult", size, skin)
     if key in _ult_head_cache:
         return _ult_head_cache[key]
 
@@ -99,7 +133,7 @@ def _get_ult_head(char_id: str, size: int = 32):
         return scaled
     else:
         # Fallback to normal head
-        _ult_head_cache[key] = _get_head(char_id, size)
+        _ult_head_cache[key] = _get_head(char_id, size, skin)
         return _ult_head_cache[key]
 
 
@@ -173,13 +207,34 @@ def walls_from_rects(wall_rects: list) -> list:
 
 
 def draw_bg(screen, wall_rects: list):
-    screen.fill(BG)
-    for x in range(0, SCREEN_W, 40):
-        pygame.draw.line(screen, GRID_COLOR, (x, 0), (x, SCREEN_H))
-    for y in range(0, SCREEN_H, 40):
-        pygame.draw.line(screen, GRID_COLOR, (0, y), (SCREEN_W, y))
-    for r in wall_rects:
-        pygame.draw.rect(screen, WALL_COLOR, pygame.Rect(*r))
+    key = tuple(tuple(r) for r in wall_rects)
+    background = _arena_bg_cache.get(key)
+    if background is None:
+        background = pygame.Surface((SCREEN_W, SCREEN_H))
+        background.fill((17, 23, 34))
+        for y in range(0, SCREEN_H, 40):
+            for x in range(0, SCREEN_W, 40):
+                tile = pygame.Rect(x + 1, y + 1, 38, 38)
+                tint = 27 + ((x // 40 * 7 + y // 40 * 11) % 4)
+                pygame.draw.rect(background, (tint - 6, tint - 3, tint + 5), tile)
+                if (x // 40 + y // 40 * 3) % 7 == 0:
+                    pygame.draw.line(background, (43, 54, 68), (x + 7, y + 31), (x + 16, y + 31), 2)
+        for raw in wall_rects:
+            wall = pygame.Rect(*raw)
+            pygame.draw.rect(background, (5, 9, 17), wall.move(5, 6))
+            pygame.draw.rect(background, (55, 68, 82), wall)
+            inner = wall.inflate(-8, -8)
+            if inner.width > 4 and inner.height > 4:
+                pygame.draw.rect(background, (43, 55, 69), inner)
+                pygame.draw.line(background, (94, 109, 121), inner.topleft, (inner.right, inner.top), 2)
+                for px in range(inner.left + 12, inner.right - 6, 40):
+                    for py in range(inner.top + 12, inner.bottom - 6, 40):
+                        pygame.draw.circle(background, (110, 126, 137), (px, py), 2)
+            pygame.draw.line(background, (109, 126, 141), wall.topleft, (wall.right, wall.top), 3)
+            pygame.draw.line(background, (18, 26, 38), (wall.left, wall.bottom - 2), (wall.right, wall.bottom - 2), 3)
+        _arena_bg_cache.clear()
+        _arena_bg_cache[key] = background
+    screen.blit(background, (0, 0))
 
 
 def draw_ground_decals(screen, decals: list):
@@ -347,9 +402,9 @@ def draw_players(screen, players_state: dict, local_pid=None):
                 pygame.draw.ellipse(screen, (0, 160, 220), (dx, dy_, int(bw), int(bh)))
                 pygame.draw.ellipse(screen, (0, 120, 180), (dx, dy_, int(bw), int(bh)), 3)
 
-        # Base head sprite (normal size — drawn UNDER all HUD)
+        # Base head sprite drawn under the HUD.
         if not is_ult:
-            head = _get_head(char_id, PLAYER_SIZE)
+            head = _get_head(char_id, PLAYER_SIZE, p.get("sk", 0))
             if head:
                 head_rect = head.get_rect(center=(x, draw_y))
                 # Glitch effect for hacked players
@@ -441,9 +496,9 @@ def draw_players(screen, players_state: dict, local_pid=None):
         label = small_font.render(uname, True, (255, 255, 255))
         screen.blit(label, (x - label.get_width() // 2, draw_y - r - 28))
 
-        # ULT SPRITE OVERLAY — Sentinel meditation (drawn ON TOP of everything)
+        # Sentinel ability sprite drawn above the player.
         if is_ult:
-            ult_head = _get_ult_head(char_id, 96)
+            ult_head = _get_ult_head(char_id, 96, p.get("sk", 0))
             if ult_head:
                 ult_rect = ult_head.get_rect(center=(x, draw_y))
                 screen.blit(ult_head, ult_rect)
@@ -470,7 +525,9 @@ def draw_bullets(screen, bullets_state: list):
             else:
                 pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
         else:
-            pygame.draw.circle(screen, color, (int(bx), int(by)), radius)
+            pygame.draw.circle(screen, tuple(max(0, c // 3) for c in color), (int(bx), int(by)), radius + 3)
+            pygame.draw.circle(screen, color, (int(bx), int(by)), radius + 1)
+            pygame.draw.circle(screen, (245, 250, 255), (int(bx), int(by)), max(2, radius - 1))
 
         # Bullet tracer (short line behind bullet)
         speed = math.hypot(b.get("vx", 0), b.get("vy", 0))
@@ -805,7 +862,7 @@ def draw_truth_nuke_flash(screen, vfx_list: list, local_pid=None):
             txt = large.render("TRUTH NUKE", True, (255, 0, 0))
             screen.blit(txt, (SCREEN_W // 2 - txt.get_width() // 2, SCREEN_H // 2 - txt.get_height() // 2))
 
-        # Smooth fade to black — starts at 0.2s, fully black by 1.0s
+        # Smooth fade to black starts at 0.2s and finishes by 1.0s.
         black_start = 0.2
         black_end = 1.0
         if elapsed > black_start:
@@ -915,6 +972,19 @@ def draw_hud(screen, local_pid=None, map_name="", timer=None, mode_name="", play
             else:
                 ammo_txt = small_font.render(f"Ammo: {ammo}", True, (200, 200, 200))
             screen.blit(ammo_txt, (12, 62))
+            controls = small_font.render("R RELOAD  |  SPACE DASH", True, (164, 186, 205))
+            screen.blit(controls, (12, 86))
+            ability = get_character(me.get("ch", "vector")).ability_name
+            charge = max(0, min(100, float(me.get("chrg", 0))))
+            ready = charge >= 100 or me.get("ua", False)
+            box = pygame.Rect(SCREEN_W // 2 - 155, SCREEN_H - 51, 310, 42)
+            pygame.draw.rect(screen, (9, 17, 28), box, border_radius=7)
+            pygame.draw.rect(screen, (65, 160, 185) if ready else (60, 79, 99), box, 2, border_radius=7)
+            fill = pygame.Rect(box.x + 5, box.bottom - 9, round((box.w - 10) * charge / 100), 4)
+            pygame.draw.rect(screen, (75, 215, 235) if ready else (77, 126, 150), fill, border_radius=2)
+            label = f"E  {ability.upper()}  {'READY' if ready else f'{int(charge)}%'}"
+            ability_txt = small_font.render(label, True, (223, 247, 255) if ready else (188, 207, 219))
+            screen.blit(ability_txt, ability_txt.get_rect(center=(box.centerx, box.centery - 4)))
     if mode_name:
         mn = small_font.render(f"{mode_name}", True, (200, 200, 255))
         screen.blit(mn, (SCREEN_W - mn.get_width() - 12, 12))
@@ -1020,7 +1090,7 @@ def draw_arena(screen, state: dict, local_pid=None, show_scores=True,
     if state.get("ground_decals"):
         draw_ground_decals(world, state["ground_decals"])
 
-    # Trajectory guide for Spectre's bouncing popcorn bullets (hidden — spray-and-pray is chaotic)
+    # Trajectory guide for Spectre's bouncing bullets (currently hidden).
     # me = state.get("p", {}).get(str(local_pid)) if state else None
     # if me and me.get("ab") == "directors_cut" and me.get("ua"):
     #     _draw_trajectory(world, me["x"], me["y"], me["a"], wall_rects)

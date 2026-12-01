@@ -62,6 +62,8 @@ class CharSelectScene:
         chars = character_list()
         self.cards = [{"char": ch, "rect": pygame.Rect(0, 0, 0, 0)} for ch in chars]
         self.selected_idx = 0
+        self.skin = 0
+        self.skin_buttons = [pygame.Rect(0, 0, 78, 30) for _ in range(3)]
 
         self.confirm_btn = pygame.Rect(0, 0, 220, 56)
         self.back_btn = pygame.Rect(0, 0, 200, 48)
@@ -78,7 +80,7 @@ class CharSelectScene:
         title_h = 55
         title_gap = 35
         cards_h = card_h
-        cards_to_buttons = 45
+        cards_to_buttons = 82
         confirm_h = 56
         btn_gap = 14
         back_h = 48
@@ -94,6 +96,9 @@ class CharSelectScene:
         start_x = w // 2 - total_cards_w // 2
         for i, card in enumerate(self.cards):
             card["rect"] = pygame.Rect(start_x + i * (card_w + card_gap), cards_y, card_w, card_h)
+
+        for index, button in enumerate(self.skin_buttons):
+            button.center = (w // 2 - 94 + index * 94, cards_y + card_h + 39)
 
         self.confirm_btn.center = (w // 2, confirm_y + confirm_h // 2)
         self.back_btn.center = (w // 2, back_y + back_h // 2)
@@ -125,7 +130,7 @@ class CharSelectScene:
 
         # Head sprite
         head_size = 60
-        head = _get_head(ch.id, head_size)
+        head = _get_head(ch.id, head_size, self.skin if selected else 0)
         head_y = rect.y + 14
         if head:
             hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
@@ -149,7 +154,7 @@ class CharSelectScene:
         y_cursor += ab_name.get_height() + 4
 
         # Ability desc (tiny font, word-wrapped to card width)
-        desc_color = (160, 160, 175)
+        desc_color = (188, 198, 215)
         desc_lines = self._wrap_text(ch.ability_desc, self.font_tiny, rect.w - 16)
         for line in desc_lines:
             line_surf = self.font_tiny.render(line, True, desc_color)
@@ -183,22 +188,35 @@ class CharSelectScene:
             for i, card in enumerate(self.cards):
                 if card["rect"].collidepoint(mx, my):
                     self.selected_idx = i
+            for i, button in enumerate(self.skin_buttons):
+                if button.collidepoint(mx, my):
+                    self.skin = i
             if self.confirm_btn.collidepoint(mx, my):
                 self._confirm()
             if self.back_btn.collidepoint(mx, my):
                 self.running = False
                 from scenes.menu import MenuScene
                 self.next_scene = MenuScene(self.screen, self.clock)
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                step = -1 if event.key == pygame.K_LEFT else 1
+                self.selected_idx = (self.selected_idx + step) % len(self.cards)
+            elif pygame.K_1 <= event.key <= pygame.K_6:
+                self.selected_idx = event.key - pygame.K_1
+            elif event.key == pygame.K_TAB:
+                self.skin = (self.skin + 1) % 3
+            elif event.key == pygame.K_RETURN:
+                self._confirm()
 
     def _confirm(self):
         char_id = self.cards[self.selected_idx]["char"].id
         self.running = False
         if self.is_host:
             from scenes.map_select import MapSelectScene
-            self.next_scene = MapSelectScene(self.screen, self.clock, char_id, self.username)
+            self.next_scene = MapSelectScene(self.screen, self.clock, char_id, self.username, self.skin)
         else:
             from scenes.lobby import ClientLobby
-            self.next_scene = ClientLobby(self.screen, self.clock, self.host_ip, char_id, self.username)
+            self.next_scene = ClientLobby(self.screen, self.clock, self.host_ip, char_id, self.username, self.skin)
 
     def draw(self):
         w, h = self.screen.get_size()
@@ -212,7 +230,7 @@ class CharSelectScene:
         title_text = "SELECT YOUR CHARACTER"
         title_surf = self.font_large.render(title_text, True, (255, 255, 255))
         tx = w // 2 - title_surf.get_width() // 2
-        ty = max(20, h // 2 - 220)
+        ty = self.cards[0]["rect"].top - 78
         for r in range(6, 0, -2):
             alpha = max(10, int(60 - r * 8))
             shadow = self.font_large.render(title_text, True, (0, 200, 230))
@@ -225,6 +243,17 @@ class CharSelectScene:
             hover = card["rect"].collidepoint(mx, my)
             selected = i == self.selected_idx
             self._draw_card(card, selected, hover, self._pulse)
+
+        labels = ("DARK", "STEEL", "LIGHT")
+        small_label = self.font_small.render("SUIT COLOR", True, (205, 219, 233))
+        self.screen.blit(small_label, small_label.get_rect(midright=(self.skin_buttons[0].left - 14, self.skin_buttons[0].centery)))
+        for i, button in enumerate(self.skin_buttons):
+            chosen = i == self.skin
+            pygame.draw.rect(self.screen, (31, 43, 60) if i == 0 else (76, 89, 108) if i == 1 else (190, 205, 217), button, border_radius=6)
+            pygame.draw.rect(self.screen, (100, 230, 245) if chosen else (95, 110, 130), button, 2, border_radius=6)
+            label_color = (240, 250, 255) if i < 2 else (15, 25, 35)
+            label = self.font_tiny.render(labels[i], True, label_color)
+            self.screen.blit(label, label.get_rect(center=button.center))
 
         # Buttons
         c_hover = self.confirm_btn.collidepoint(mx, my)

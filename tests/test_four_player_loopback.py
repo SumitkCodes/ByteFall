@@ -29,9 +29,10 @@ class FourPlayerLoopbackTest(unittest.TestCase):
             self.addCleanup(client.sock.close)
 
         for index, client in enumerate(clients[:3], 1):
-            client.join(("nova", "spectre", "sentinel")[index - 1], f"Player{index}")
+            client.join(("nova", "spectre", "sentinel")[index - 1], f"Player{index}", skin=index - 1)
         self._pump(arena)
         self.assertEqual(len(arena.players), 4)
+        self.assertEqual([arena.players[pid].skin for pid in (1, 2, 3)], [0, 1, 2])
         assignments = [self._messages(client) for client in clients[:3]]
         self.assertEqual([next(msg["id"] for msg in batch if msg["t"] == "assign") for batch in assignments], [1, 2, 3])
         self.assertTrue(all(any(msg["t"] == "start" for msg in batch) for batch in assignments))
@@ -47,6 +48,7 @@ class FourPlayerLoopbackTest(unittest.TestCase):
         arena.net.broadcast(arena._build_state())
         snapshots = [self._messages(client) for client in clients[:3]]
         self.assertTrue(all(any(msg["t"] == "state" and msg["chat"][-1]["text"] == "hello from player 2" for msg in batch) for batch in snapshots))
+        self.assertTrue(all(any(msg["t"] == "state" and msg["p"]["3"]["sk"] == 2 for msg in batch) for batch in snapshots))
 
         clients[3].join("warden", "Extra")
         self._pump(arena)

@@ -22,7 +22,7 @@ class Weapon:
     sprite: str = ""     # asset filename, e.g. "glock.png"
 
 
-# Registry — only the Glock for now
+# Weapon registry; currently one pistol.
 WEAPONS: Dict[str, Weapon] = {
     "glock": Weapon(
         name="Glock",

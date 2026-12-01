@@ -57,7 +57,7 @@ def _draw_glow_button(screen, rect, text, font, base_color, glow_color, hover=Fa
 # Host Lobby
 # ---------------------------------------------------------------------------
 class HostLobby:
-    def __init__(self, screen, clock, map_id: str, char_id: str, username: str = "Player"):
+    def __init__(self, screen, clock, map_id: str, char_id: str, username: str = "Player", skin: int = 0):
         self.screen = screen
         self.clock = clock
         self.running = True
@@ -65,13 +65,14 @@ class HostLobby:
         self.map = get_map(map_id)
         self.char_id = char_id
         self.username = username
+        self.skin = skin
 
         char = get_character(char_id)
 
         self.net = HostNet()
         self.players = {
             0: {"pid": 0, "char_id": char_id, "name": username,
-                "color": char.color, "ready": True}
+                "color": char.color, "ready": True, "skin": skin}
         }
         self.ready = {0: True}
 
@@ -110,7 +111,7 @@ class HostLobby:
                 ch = get_character(char_id)
                 self.players[pid] = {
                     "pid": pid, "char_id": char_id, "name": name,
-                    "color": ch.color, "ready": False
+                    "color": ch.color, "ready": False, "skin": msg.get("sk", 0)
                 }
                 self.ready[pid] = False
                 self.net.send(addr, {"t": "assign", "id": pid})
@@ -167,7 +168,7 @@ class HostLobby:
         for pid, lp in self.players.items():
             ch = get_character(lp["char_id"])
             sx, sy = self.map.spawns[pid % len(self.map.spawns)]
-            game_players[pid] = Player(pid, sx, sy, ch.color, lp["char_id"])
+            game_players[pid] = Player(pid, sx, sy, ch.color, lp["char_id"], lp.get("skin", 0))
             game_players[pid].name = lp.get("name", "Player")
 
         self.net.broadcast({"t": "start"})
@@ -185,7 +186,7 @@ class HostLobby:
         if self.back_btn.collidepoint(mx, my):
             self.running = False
             from scenes.map_select import MapSelectScene
-            self.next_scene = MapSelectScene(self.screen, self.clock, self.char_id)
+            self.next_scene = MapSelectScene(self.screen, self.clock, self.char_id, self.username, self.skin)
 
     def _layout(self, w, h):
         """Center the UI block vertically."""
@@ -244,7 +245,7 @@ class HostLobby:
 
         # Head
         head_size = 64
-        head = _get_head(p.get("char_id", "vector"), head_size)
+        head = _get_head(p.get("char_id", "vector"), head_size, p.get("skin", 0))
         head_y = rect.y + 12
         if head:
             hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
@@ -342,17 +343,18 @@ class HostLobby:
 # Client Lobby
 # ---------------------------------------------------------------------------
 class ClientLobby:
-    def __init__(self, screen, clock, host_ip: str, char_id: str, username: str = "Player"):
+    def __init__(self, screen, clock, host_ip: str, char_id: str, username: str = "Player", skin: int = 0):
         self.screen = screen
         self.clock = clock
         self.running = True
         self.host_ip = host_ip
         self.char_id = char_id
         self.username = username
+        self.skin = skin
         self.my_pid = None
 
         self.net = ClientNet(host_ip)
-        self.net.join(char_id, username)
+        self.net.join(char_id, username, skin)
 
         self.lobby_data = None
         self.error = None
@@ -467,7 +469,7 @@ class ClientLobby:
 
         # Head
         head_size = 64
-        head = _get_head(p.get("char_id", "vector"), head_size)
+        head = _get_head(p.get("char_id", "vector"), head_size, p.get("skin", 0))
         head_y = rect.y + 12
         if head:
             hr = head.get_rect(center=(rect.centerx, head_y + head_size // 2))
@@ -565,7 +567,7 @@ class ClientLobby:
             if self._network_timer >= 0.5:
                 self._network_timer = 0.0
                 if self.my_pid is None:
-                    self.net.join(self.char_id, self.username)
+                    self.net.join(self.char_id, self.username, self.skin)
                 else:
                     self.net.send({"t": "heartbeat"})
             self.draw()
